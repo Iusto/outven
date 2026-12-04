@@ -28,8 +28,8 @@ import lombok.ToString;
 public class Board {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY, generator = "BOARD_SEQUENCE_GENERATOR")
-    @SequenceGenerator(name = "BOARD_SEQUENCE_GENERATOR", initialValue = 1, allocationSize = 1)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "BOARD_SEQUENCE_GENERATOR")
+    @SequenceGenerator(name = "BOARD_SEQUENCE_GENERATOR", sequenceName = "BOARD_SEQUENCE_GENERATOR", initialValue = 1, allocationSize = 1)
     @Column(name = "BOARDNUM")
     private int boardNum;
 

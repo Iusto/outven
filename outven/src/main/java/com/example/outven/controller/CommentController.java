@@ -42,7 +42,7 @@ public class CommentController {
         comment.setComment_content(comment_content);
         comment.setMember_id(member.getMemberId());
         comment.setNick_name(member.getNickName());
-        comment.setComment_logtime(LocalDateTime.now());
+        comment.setCommentLogtime(LocalDateTime.now());
 
         boardService.saveComment(comment);
 
