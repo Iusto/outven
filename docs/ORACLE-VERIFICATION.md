@@ -9,22 +9,22 @@
 ```powershell
 docker run -d --name outven-xe-check -p 127.0.0.1:15489:1521 -e ORACLE_RANDOM_PASSWORD=yes gvenzl/oracle-xe:18.4.0-slim@sha256:118d22f6df24caff2456323e334c14b9cfcc8fad7475b5421fa1638baa6f54ca
 docker exec outven-xe-check healthcheck.sh
-docker cp oracle_ddl_OutvenDB.sql outven-xe-check:/tmp/outven-fresh.sql
-docker exec -it outven-xe-check sqlplus / as sysdba
 ```
 
-DB가 준비되면 SQL*Plus에서 로컬 테스트 사용자와 암호를 만든다. 아래 스크립트의 `PASSWORD`와 `CONNECT` 프롬프트에 같은 테스트용 암호를 입력한다.
+상태 확인 명령이 종료 코드 0을 반환하면 이 이미지의 `createAppUser` 명령으로 임시 사용자를 만든다. 영문과 숫자로 만든 테스트용 암호를 지정하고 SQL*Plus 로그인 프롬프트에도 같은 값을 입력한다.
+
+```powershell
+$env:SPRING_DATASOURCE_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Temporary Oracle password' -AsSecureString)).Password
+docker exec outven-xe-check createAppUser OUTVEN_CHECK $env:SPRING_DATASOURCE_PASSWORD XEPDB1
+docker cp oracle_ddl_OutvenDB.sql outven-xe-check:/tmp/outven-fresh.sql
+docker exec -it outven-xe-check sqlplus -L outven_check@XEPDB1
+```
 
 ```sql
-ALTER SESSION SET CONTAINER = XEPDB1;
-CREATE USER outven_check NO AUTHENTICATION;
-PASSWORD outven_check
-GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE TO outven_check;
-ALTER USER outven_check QUOTA 128M ON users;
-CONNECT outven_check@//localhost:1521/XEPDB1
 @/tmp/outven-fresh.sql
 SELECT COUNT(*) FROM user_tables;
 SELECT COUNT(*) FROM board;
+EXIT
 ```
 
 새 DDL의 결과는 테이블 15개와 게시글 0건이다. 객체가 있는 스키마에서 설치 스크립트를 실행하면 첫 DDL 전에 중단한다.
@@ -47,7 +47,7 @@ Set-Location outven
 .\gradlew.bat test --rerun-tasks --tests '*BoardPersistenceTest' --tests '*BoardRegressionTest' --tests '*HomeBoardQueryTest' --tests '*AccountFlowTests'
 ```
 
-게시글·댓글·댓글 추천의 생성 키와 CRUD, 홈과 상세 링크, 게시판 범위의 검색·페이지 집계, 댓글 추천의 동시 처리 및 재시도를 검사한다. 끝나면 PowerShell 세션을 닫고 이 예시에서 만든 임시 컨테이너와 볼륨을 `docker rm -fv outven-xe-check`로 정리한다.
+Oracle에서 `BoardPersistenceTest` 1건, `BoardRegressionTest` 3건, `HomeBoardQueryTest` 1건, `AccountFlowTests` 9건이 통과했다. 게시글·댓글·댓글 추천의 생성 키와 CRUD, 홈과 상세 링크, 게시판 범위의 검색·페이지 집계, 댓글 추천 동시성을 확인했다. 계정 테스트에서는 가입과 메일 확인, 재설정 코드의 계정 귀속·만료·동시 소비, 탈퇴와 재가입 경합에서의 ID 보존도 확인했다. 끝나면 PowerShell 세션을 닫고 이 예시에서 만든 임시 컨테이너와 볼륨을 `docker rm -fv outven-xe-check`로 정리한다.
 
 ## 홈 조회 측정값
 
@@ -69,4 +69,9 @@ Set-Location outven
 2. [게시판 ID 생성](../db/migrations/03_board_generated_ids.sql)은 누락된 게시글 시퀀스를 기존 최댓값 위에 만들고, 댓글·추천의 일반 숫자 PK에는 시퀀스 기본값을 추가한다. 기존 IDENTITY와 기본값은 보존한다. 사용자 정의 INSERT 트리거와 기존 시퀀스가 실제 데이터보다 뒤처진 경우는 직접 점검해야 한다.
 3. [비밀번호 재설정](../db/migrations/20261204_password_reset.sql)은 회원별 일회용 재설정 기록 테이블을 만든다. [회원 ID 예약](../db/migrations/04_retired_member_ids.sql)은 사용한 ID의 해시를 보존한다.
 
-실험에서는 현재 ORM과 일치하는 독립 스키마에 과거 댓글 컬럼 이름과 일반 숫자 PK를 재현했다. 02와 03을 각각 두 번 실행한 후 기존 게시글·댓글·추천 ID 80·90·100이 보존됐고 이후 Hibernate의 신규 ID 생성과 CRUD가 통과했다. 초기 저장소에 있던 전체 덤프에는 회원의 `NICKNAME`·`USERROLE`, `BLACKLIST` 누락, 스킨 테이블명 등 별도 차이도 있다. 위 마이그레이션은 게시판과 계정 변경에 한정되므로 이 덤프나 실제 운영 스키마 전체를 변환하려면 별도 대조와 검증이 필요하다.
+두 가지 과거 스키마 형태를 검사했다.
+
+- 현재 ORM 구조에 과거 댓글 컬럼 이름과 일반 숫자 PK를 재현한 스키마에서 02와 03을 각각 두 번 실행했다. 기존 게시글·댓글·추천 ID 80·90·100을 보존했고 이후 Hibernate의 신규 ID 생성과 CRUD가 통과했다. 04를 재실행한 후 활성 계정 하나와 사용 이력이 남은 ID 두 개의 해시가 유지됐다.
+- 커밋 `40e6396`에 있던 13개 테이블의 DDL을 별도 스키마에 설치했다. 활성 회원과 과거 회원 흔적을 넣고 02, 03, 비밀번호 재설정, 04 순서로 실행했다. 04를 두 번 실행한 후 기존 `SKINCOMMENT`, `CHAMPIONRATE`, `CHAMPSKINRATE`, `BOARDREPORT`, 댓글 추천 및 회원의 ID 해시 6개가 모두 일치했다. 기존 계정과 게시판의 세 PK도 유지됐다.
+
+두 번째 검증의 범위는 마이그레이션과 데이터 보존이다. 초기 덤프에는 회원의 `NICKNAME`·`USERROLE`, `BLACKLIST` 누락 등 현재 ORM과 다른 구조가 있다. 이 덤프나 운영 스키마 전체에서 앱을 기동하려면 실제 구조와 매핑을 별도로 대조해야 한다.
