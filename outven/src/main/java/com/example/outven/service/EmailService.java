@@ -1,100 +1,86 @@
 package com.example.outven.service;
 
-import jakarta.annotation.PostConstruct;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpSession;
+import java.io.Serializable;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Locale;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
-import java.util.Random;
-import java.util.concurrent.ConcurrentHashMap;
-
 @Service
 public class EmailService {
+    private static final String SIGNUP = EmailService.class.getName() + ".signup";
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private final JavaMailSender sender;
 
-    @Autowired
-    private JavaMailSender mailSender;
-    
-    private final JavaMailSender emailSender;
-    private final Map<String, String> codeStore = new ConcurrentHashMap<>(); // 이메일-코드 매핑
-
-    // 인증 코드 저장용 Map (→ 추후 Redis 대체 가능)
-    private Map<String, String> authCodeStorage;
-
-    @PostConstruct
-    public void init() {
-        authCodeStorage = new ConcurrentHashMap<>();
+    public EmailService(JavaMailSender sender) {
+        this.sender = sender;
     }
 
-    // 🔹 인증코드 생성 (6자리 숫자)
-    private String createCode() {
-        Random random = new Random();
-        StringBuilder code = new StringBuilder();
-        for (int i = 0; i < 6; i++) {
-            code.append(random.nextInt(10));
-        }
-        return code.toString();
+    public boolean startSignup(HttpSession session, String email) {
+        if (!validAddress(email)) return false;
+        var previous = (SignupCode) session.getAttribute(SIGNUP);
+        Instant now = Instant.now();
+        if (previous != null && now.isBefore(previous.created.plusSeconds(60))) return false;
+        String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
+        send(email, "[Outven] 회원가입 이메일 인증", "10분 이내에 인증번호를 입력하세요.\n" + code);
+        session.setAttribute(SIGNUP, new SignupCode(email, code, now));
+        return true;
     }
 
-    // 🔹 인증 이메일 발송 및 코드 저장
-    public boolean sendAuthCode(String email) {
-        try {
-            String code = createCode();
-
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(email);
-            message.setSubject("[Outven] 이메일 인증 코드 안내");
-            message.setText("Outven 회원가입 인증 코드입니다.\n\n인증 코드: " + code + "\n\n인증 화면에 입력해주세요.");
-            mailSender.send(message);
-
-            authCodeStorage.put(email, code); // 임시 저장
-            return true;
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            return false;
-        }
+    static boolean validAddress(String email) {
+        return email != null && email.length() <= 254 && email.matches("[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+");
     }
 
-    // 🔹 인증 코드 확인
-    public boolean verifyAuthCode(String email, String inputCode) {
-        String storedCode = authCodeStorage.get(email);
-        return storedCode != null && storedCode.equals(inputCode);
+    public boolean verifySignup(HttpSession session, String email, String code) {
+        var challenge = (SignupCode) session.getAttribute(SIGNUP);
+        return challenge != null && challenge.verify(email, code);
     }
 
-    // 🔹 인증 코드 삭제 (인증 완료 이후 권장)
-    public void removeAuthCode(String email) {
-        authCodeStorage.remove(email);
+    public boolean consumeSignup(HttpSession session, String email) {
+        var challenge = (SignupCode) session.getAttribute(SIGNUP);
+        return challenge != null && challenge.consume(email);
     }
 
-    public EmailService(JavaMailSender emailSender) {
-        this.emailSender = emailSender;
+    public void sendResetCode(String email, String code) {
+        send(email, "[Outven] 비밀번호 재설정", "15분 이내에 비밀번호 재설정 화면에 아래 코드를 입력하세요.\n" + code);
     }
 
-    // 인증코드 발송
-    public String sendCode(String email) {
-        String code = generateCode();
-        codeStore.put(email, code); // 인증코드 저장
-        sendSimpleMessage(email, "회원가입 인증코드", "인증번호는: " + code);
-        return code;
-    }
-
-    // 인증코드 검증
-    public boolean verifyCode(String email, String inputCode) {
-        String savedCode = codeStore.get(email);
-        return savedCode != null && savedCode.equals(inputCode);
-    }
-
-    private String generateCode() {
-        return String.valueOf((int)(Math.random() * 900000) + 100000); // 6자리 숫자
-    }
-
-    private void sendSimpleMessage(String to, String subject, String text) {
-        SimpleMailMessage message = new SimpleMailMessage();
+    private void send(String to, String subject, String text) {
+        var message = new SimpleMailMessage();
         message.setTo(to);
         message.setSubject(subject);
         message.setText(text);
-        emailSender.send(message);
+        sender.send(message);
+    }
+
+    private static final class SignupCode implements Serializable {
+        final String email;
+        final String code;
+        final Instant created;
+        int attempts;
+        boolean verified;
+        boolean used;
+
+        SignupCode(String email, String code, Instant created) {
+            this.email = email;
+            this.code = code;
+            this.created = created;
+        }
+
+        synchronized boolean verify(String address, String submitted) {
+            if (used || !email.equals(address) || attempts >= 5 || Instant.now().isAfter(created.plusSeconds(600))) return false;
+            attempts++;
+            verified = code.equals(submitted);
+            return verified;
+        }
+
+        synchronized boolean consume(String address) {
+            if (used || !verified || !email.equals(address) || Instant.now().isAfter(created.plusSeconds(600))) return false;
+            used = true;
+            return true;
+        }
     }
 }

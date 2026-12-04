@@ -27,16 +27,11 @@
 
 			<div class="mb-3">
 				<label for="detail_category" class="form-label">상세 카테고리</label> <select
-					class="form-select" name="detail_category" id="detail_category"
-					required>
+					class="form-select" name="detail_category" id="detail_category">
 					<option value="">카테고리 선택</option>
-					<option value="욕설" th:selected="${board.detailCategory == '욕설'}">욕설</option>
-					<option value="잠수" th:selected="${board.detailCategory == '잠수'}">잠수</option>
-					<option value="게임방해"
-						th:selected="${board.detailCategory == '게임방해'}">게임방해</option>
-					<option value="헬퍼" th:selected="${board.detailCategory == '헬퍼'}">헬퍼</option>
-					<option value="오토" th:selected="${board.detailCategory == '오토'}">오토</option>
-				</select>
+					<option th:each="opt : ${categoryOptions}" th:value="${opt}" th:text="${opt}"
+                            th:selected="${opt == board.detailCategory}"></option>
+                </select>
 			</div>
 
 			<div class="mb-3">
@@ -55,7 +50,7 @@
 
 			<div class="mb-3">
 				<label for="board_img" class="form-label">이미지 첨부 (기존 이미지
-					덮어쓰기)</label> <input class="form-control" type="file" name="board_img"
+					덮어쓰기)</label> <input class="form-control" type="file" name="img"
 					id="board_img">
 				<div class="form-text">기존에 저장된 이미지는 새 파일로 덮어씌워집니다.</div>
 			</div>

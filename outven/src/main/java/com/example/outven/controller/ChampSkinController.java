@@ -1,168 +1,71 @@
 package com.example.outven.controller;
 
-import java.util.Date;
-import java.util.List;
-
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
+import com.example.outven.service.ChampSkinService;
+import com.example.outven.service.security.MemberPrincipal;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
-
-import com.example.outven.entity.Champ_skin;
-import com.example.outven.entity.Champion;
-import com.example.outven.entity.Champskinrate;
-import com.example.outven.entity.Member;
-import com.example.outven.entity.SkinComment;
-import com.example.outven.service.ChampSkinService;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
+@RequiredArgsConstructor
 public class ChampSkinController {
+    private final ChampSkinService service;
 
-    @Autowired
-    private ChampSkinService champSkinService;
-
-    // ✅ 챔피언 스킨 목록 조회 (페이징 적용)
     @GetMapping("/champ_skin/champSkinList")
-    public String champSkinList(
-            Model model,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            HttpServletRequest request) {
-        
-        Pageable pageable = PageRequest.of(page, size);
-        Page<Champion> champList = champSkinService.getChampList(pageable);
-
-        HttpSession session = request.getSession();
-        Member member = (Member) session.getAttribute("member");
-
-        model.addAttribute("member", member);
-        model.addAttribute("champList", champList.getContent());
-        model.addAttribute("currentPage", page);
-        model.addAttribute("totalPages", champList.getTotalPages());
-
+    public String list(@RequestParam(defaultValue = "0") int page,
+                       @RequestParam(defaultValue = "10") int size, Model model) {
+        if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        model.addAttribute("champions", service.champions(PageRequest.of(page, size)));
         return "champ_skin/champSkinList";
     }
 
-    // ✅ 챔피언 스킨 상세 조회 및 댓글 목록
     @GetMapping("/champ_skin/champSkinView")
-    public String champSkinView(
-            @RequestParam("champ_code") int champCode,
-            @RequestParam(value = "skin_code", defaultValue = "0") int skinCode,
-            @RequestParam(value = "pg", defaultValue = "1") int pg,
-            Model model,
-            HttpServletRequest request) {
-        
-        HttpSession session = request.getSession();
-        Member member = (Member) session.getAttribute("member");
-
-        List<Champ_skin> champSkinList = champSkinService.champSkinList(champCode);
-        Champ_skin detailView = (skinCode > 0) ? champSkinService.champSkinView(champCode, skinCode) : null;
-        boolean commentView = skinCode > 0;
-
-        Pageable pageable = PageRequest.of(pg - 1, 10);
-        Page<SkinComment> commentsPage = champSkinService.getSkinComments(skinCode, pageable);
-
-        model.addAttribute("member", member);
-        model.addAttribute("champSkinList", champSkinList);
-        model.addAttribute("detailView", detailView);
-        model.addAttribute("commentsPage", commentsPage);
-        model.addAttribute("commentView", commentView);
-        model.addAttribute("pg", pg);
-
+    public String view(@RequestParam("champ_code") int champCode,
+                       @RequestParam(value = "skin_code", defaultValue = "0") int skinCode,
+                       @RequestParam(defaultValue = "1") int pg, Model model) {
+        if (pg < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        model.addAttribute("champion", service.champion(champCode));
+        model.addAttribute("skins", service.skins(champCode));
+        if (skinCode == 0) return "champ_skin/champSkinView";
+        model.addAttribute("skin", service.skin(champCode, skinCode));
+        model.addAttribute("comments", service.comments(skinCode, PageRequest.of(pg - 1, 10)));
         return "champ_skin/champSkinView";
     }
 
-    // ✅ 챔피언 스킨 평점 업데이트
-    @GetMapping("/champ_skin/skinRateUpdate")
-    public String skinRateUpdate(
-            @RequestParam("champ_code") int champCode,
-            @RequestParam("skin_code") int skinCode,
-            @RequestParam("rate") int rate,
-            Model model,
-            HttpServletRequest request) {
-        
-        HttpSession session = request.getSession();
-        Member member = (Member) session.getAttribute("member");
-
-        // 평점 저장
-        Champskinrate skinRate = new Champskinrate(champCode, skinCode, member.getMemberId(), rate);
-        champSkinService.skinRateWrite(skinRate);
-
-        // 평균 평점 계산 및 업데이트
-        double avg = champSkinService.skinRateAvg(champCode, skinCode);
-        boolean result = champSkinService.skinRateUpdate(champCode, skinCode, avg);
-
-        model.addAttribute("result", result);
-        model.addAttribute("champ_code", champCode);
-        model.addAttribute("skin_code", skinCode);
-
-        return "champ_skin/skinRateUpdate";
+    @PostMapping("/champ_skin/skinRateUpdate")
+    public String rate(@RequestParam("champ_code") int champCode, @RequestParam("skin_code") int skinCode,
+                       @RequestParam int rate, @AuthenticationPrincipal MemberPrincipal member,
+                       RedirectAttributes redirect) {
+        if (rate < 1 || rate > 5) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        service.rate(champCode, skinCode, member.getMemberId(), rate);
+        return detail(champCode, skinCode, redirect);
     }
 
-    // ✅ 챔피언 스킨 댓글 작성
-    @PostMapping("/champ_skin/skinComWrite")
-    public String skinComWrite(
-            @ModelAttribute SkinComment comment,
-            @RequestParam("pg") int pg,
-            Model model,
-            HttpServletRequest request) {
-        
-        HttpSession session = request.getSession();
-        Member member = (Member) session.getAttribute("member");
-
-        comment.setMember_id(member.getMemberId());
-        comment.setNick_name(member.getNickName());
-        comment.setComment_logtime(new Date());
-
-        boolean result = champSkinService.skinComWrite(comment);
-
-        model.addAttribute("pg", pg);
-        model.addAttribute("result", result);
-        model.addAttribute("champ_code", comment.getChampCode());
-        model.addAttribute("skin_code", comment.getSkinCode());
-
-        return "champ_skin/skinComWrite";
+    @PostMapping({"/champ_skin/skinComWrite", "/champ_skin/recomment"})
+    public String comment(@RequestParam("champ_code") int champCode, @RequestParam("skin_code") int skinCode,
+                          @RequestParam("champskin_com") String content, @RequestParam(required = false) Integer parent,
+                          @AuthenticationPrincipal MemberPrincipal member, RedirectAttributes redirect) {
+        if (content.isBlank() || content.length() > 255) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        service.addComment(champCode, skinCode, member, content.strip(), parent);
+        return detail(champCode, skinCode, redirect);
     }
 
-    // ✅ 챔피언 스킨 답글 작성
-    @PostMapping("/champ_skin/recomment")
-    public String recomment(
-            @ModelAttribute SkinComment comment,
-            @RequestParam("pg") int pg,
-            Model model,
-            HttpServletRequest request) {
-        
-        HttpSession session = request.getSession();
-        Member member = (Member) session.getAttribute("member");
-
-        comment.setMember_id(member.getMemberId());
-        comment.setNick_name(member.getNickName());
-        comment.setComment_logtime(new Date());
-
-        boolean result = champSkinService.skinRecomment(comment);
-
-        model.addAttribute("pg", pg);
-        model.addAttribute("result", result);
-        model.addAttribute("champ_code", comment.getChampCode());
-        model.addAttribute("skin_code", comment.getSkinCode());
-
-        return "champ_skin/recomment";
+    private String detail(int champCode, int skinCode, RedirectAttributes redirect) {
+        redirect.addAttribute("champ_code", champCode);
+        redirect.addAttribute("skin_code", skinCode);
+        return "redirect:/champ_skin/champSkinView";
     }
 
-    // ✅ 챔피언 스킨 평점 중복 확인 (AJAX)
     @PostMapping("/checkSkinRate")
     @ResponseBody
-    public boolean checkSkinRate(
-            @RequestParam("champ_code") int champCode,
-            @RequestParam("skin_code") int skinCode,
-            @RequestParam("member_id") String memberId) {
-        
-        return champSkinService.skinRateCheck(champCode, skinCode, memberId);
+    public boolean hasRated(@RequestParam("champ_code") int champCode, @RequestParam("skin_code") int skinCode,
+                            @AuthenticationPrincipal MemberPrincipal member) {
+        return service.hasRated(champCode, skinCode, member.getMemberId());
     }
 }

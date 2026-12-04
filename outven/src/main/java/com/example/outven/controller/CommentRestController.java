@@ -1,5 +1,7 @@
 package com.example.outven.controller;
 
+import java.security.Principal;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -15,7 +17,7 @@ public class CommentRestController {
 
     @PostMapping("/checkCommentRecommend")
     public boolean checkCommentRecommend(@RequestParam int comment_num,
-                                         @RequestParam String member_id) {
-        return commentRecommendRepository.existsByCommentNumAndMemberId(comment_num, member_id);
+                                         Principal principal) {
+        return commentRecommendRepository.existsByCommentNumAndMemberId(comment_num, principal.getName());
     }
 }

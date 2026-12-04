@@ -1,140 +1,84 @@
-// joinForm.js
-$(function() {
-  // 아이디 중복 검사
-  const idInput = $("#memberId");
-  const idLabel = $("#idLabel");
-  idInput.on("input", function() {
-    const id = idInput.val();
-    const engNumRegex = /^[a-zA-Z0-9]+$/;
-    const koreanRegex = /[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/;
+const signup = document.getElementById("joinForm");
+const routes = signup.dataset;
+const emailInput = signup.elements.email;
+const message = document.getElementById("emailLabel");
+const send = document.getElementById("sendCodeBtn");
+const verify = document.getElementById("verifyCodeBtn");
+let verifiedAddress = "";
 
-    if (id.length < 4) {
-      idLabel.text("아이디는 최소 4자 이상이어야 합니다.").css("color", "red");
-      return;
+if (window.kakao?.Postcode) {
+  const lookup = document.getElementById("searchAddress");
+  lookup.hidden = false;
+  lookup.addEventListener("click", () => {
+    new window.kakao.Postcode({oncomplete(result) {
+      document.getElementById("address1").value = result.address;
+      document.getElementById("address2").focus();
+    }}).open();
+  });
+}
+
+function checkAvailability(input, url, name, label, available, taken) {
+  input.addEventListener("input", async () => {
+    const value = input.value;
+    if (input === emailInput) {
+      verifiedAddress = "";
+      send.disabled = true;
+      document.getElementById("verifyCodeWrap").style.display = "none";
     }
-    if (koreanRegex.test(id)) {
-      idLabel.text("아이디에 한글은 사용할 수 없습니다.").css("color", "red");
-      return;
-    }
-    if (!engNumRegex.test(id)) {
-      idLabel.text("아이디는 영어와 숫자만 사용할 수 있습니다.").css("color", "red");
-      return;
-    }
-    fetch(`/member/checkId?id=${id}`)
-      .then(res => res.json())
-      .then(exists => {
-        if (exists) {
-          idLabel.text("이미 사용 중인 아이디입니다.").css("color", "red");
-        } else {
-          idLabel.text("사용 가능한 아이디입니다.").css("color", "green");
-        }
-      });
-  });
-
-  // 닉네임 중복 검사
-  const nickInput = $("#nickName");
-  const nickLabel = $("#nickLabel");
-  nickInput.on("input", function() {
-    const nick = nickInput.val();
-    if (nick.length < 2) {
-      nickLabel.text("닉네임은 최소 2자 이상이어야 합니다.").css("color", "red");
-      return;
-    }
-    fetch(`/member/checkNickName?nickName=${nick}`)
-      .then(res => res.json())
-      .then(exists => {
-        if (exists) {
-          nickLabel.text("이미 사용 중인 닉네임입니다.").css("color", "red");
-        } else {
-          nickLabel.text("사용 가능한 닉네임입니다.").css("color", "green");
-        }
-      });
-  });
-
-  // 이메일 중복 검사 및 인증번호 요청
-  const emailInput = $("#email");
-  const emailLabel = $("#emailLabel");
-  const sendCodeBtn = $("#sendCodeBtn");
-  emailInput.on("input", function() {
-    const email = emailInput.val();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!emailRegex.test(email)) {
-      emailLabel.text("올바른 이메일 형식이 아닙니다.").css("color", "red");
-      sendCodeBtn.prop("disabled", true);
-      return;
-    }
-    fetch(`/member/checkEmail?email=${email}`)
-      .then(res => res.json())
-      .then(exists => {
-        if (exists) {
-          emailLabel.text("이미 사용 중인 이메일입니다.").css("color", "red");
-          sendCodeBtn.prop("disabled", true);
-        } else {
-          emailLabel.text("사용 가능한 이메일입니다.").css("color", "green");
-          sendCodeBtn.prop("disabled", false);
-        }
-      });
-  });
-
-  sendCodeBtn.on("click", function() {
-    const email = emailInput.val();
-    fetch(`/email/sendCode?email=${email}`)
-      .then(res => res.text())
-      .then(message => {
-        alert("인증번호가 이메일로 발송되었습니다.");
-      });
-  });
-
-  // 생년월일 숫자 입력 제한
-  $("#year, #month, #day").on("input", function() {
-    this.value = this.value.replace(/[^0-9]/g, '');
-  });
-
-  // 주소 검색창 클릭 시 자동으로 검색 창 오픈
-  $("#address1").on("click", function() {
-    execDaumPostcode();
-  });
-
-  // 비밀번호 일치 확인
-  const passwordInput = $("#password");
-  const passwordConfirmInput = $("#passwordConfirm");
-  const passwordConfirmLabel = $("#passwordConfirmLabel");
-
-  passwordConfirmInput.on("keyup", function() {
-    if (passwordInput.val() !== passwordConfirmInput.val()) {
-      passwordConfirmLabel.text("비밀번호가 일치하지 않습니다.").css("color", "red");
-    } else {
-      passwordConfirmLabel.text("비밀번호가 일치합니다.").css("color", "green");
+    if (!value || !input.validity.valid) return;
+    try {
+      const response = await fetch(url + "?" + new URLSearchParams({[name]: value}));
+      if (!response.ok) throw new Error();
+      const exists = await response.json();
+      if (input.value !== value) return;
+      label.textContent = exists ? taken : available;
+      if (input === emailInput) send.disabled = exists;
+    } catch {
+      label.textContent = "중복 확인을 다시 시도해주세요.";
     }
   });
+}
+checkAvailability(signup.elements.memberId, routes.checkId, "id", document.getElementById("idLabel"), "사용 가능한 아이디입니다.", "사용할 수 없는 아이디입니다.");
+checkAvailability(signup.elements.nickName, routes.checkNick, "nickName", document.getElementById("nickLabel"), "사용 가능한 닉네임입니다.", "이미 사용 중인 닉네임입니다.");
+checkAvailability(emailInput, routes.checkEmail, "email", message, "사용 가능한 이메일입니다.", "이미 사용 중인 이메일입니다.");
 
-  // 폼 제출 전 체크
-  $("form").submit(function(event) {
-    const emailVerified = emailLabel.text() === "사용 가능한 이메일입니다.";
-
-    if (!emailVerified) {
-      alert("이메일 인증이 완료되지 않았습니다.");
-      event.preventDefault();
-      return;
-    }
-
-    if (passwordInput.val() !== passwordConfirmInput.val()) {
-      alert("비밀번호가 일치하지 않습니다.");
-      event.preventDefault();
-      return;
-    }
-
-    const addr1 = $("#address1").val();
-    const addr2 = $("#address2").val();
-    $("#address").val(addr1 + " " + addr2);
-  });
-
-  // 비밀번호 토글
-  $("#togglePassword").on("click", function() {
-    const type = passwordInput.attr("type") === "password" ? "text" : "password";
-    passwordInput.attr("type", type);
-    $(this).toggleClass("bi-eye").toggleClass("bi-eye-slash");
-  });
-
+async function postCode(url, data) {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {[routes.csrfHeader]: routes.csrfToken},
+      body: new URLSearchParams(data)
+    });
+    return response.ok && (await response.text()) === "success";
+  } catch {
+    return false;
+  }
+}
+send.addEventListener("click", async () => {
+  const address = emailInput.value;
+  const sent = await postCode(routes.sendCode, {email: address});
+  if (emailInput.value !== address) return;
+  document.getElementById("verifyCodeWrap").style.display = "block";
+  message.textContent = sent ? "발송한 인증번호를 입력해주세요." : "이메일을 확인하고 잠시 후 다시 시도해주세요.";
+});
+verify.addEventListener("click", async () => {
+  const address = emailInput.value;
+  const value = document.getElementById("verifyCodeInput").value;
+  const confirmed = await postCode(routes.verifyCode, {email: address, code: value});
+  if (emailInput.value !== address) return;
+  verifiedAddress = confirmed ? address : "";
+  message.textContent = confirmed ? "이메일을 확인했습니다." : "인증번호를 확인해주세요.";
+});
+signup.addEventListener("submit", (event) => {
+  if (!verifiedAddress || verifiedAddress !== emailInput.value) {
+    event.preventDefault();
+    message.textContent = "먼저 이메일 인증을 완료해주세요.";
+    return;
+  }
+  if (signup.elements.password.value !== document.getElementById("passwordConfirm").value) {
+    event.preventDefault();
+    document.getElementById("passwordConfirmLabel").textContent = "비밀번호가 일치하지 않습니다.";
+    return;
+  }
+  signup.elements.address.value = [document.getElementById("address1").value, document.getElementById("address2").value].join(" ").trim();
 });

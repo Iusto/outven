@@ -4,27 +4,28 @@
 <meta charset="UTF-8">
 <title>회원가입</title>
 <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}" />
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
 </head>
 <body>
 <header th:replace="~{layouts/header :: header}"></header>
 <main class="container my-5">
 <div class="card p-4 shadow-sm">
 <h3 class="text-center mb-4">회원가입</h3>
-<form method="post" th:action="@{/member/join}" th:object="${member}">
+<form id="joinForm" method="post" th:action="@{/join}" th:object="${member}"
+      th:data-check-id="@{/member/checkId}" th:data-check-nick="@{/member/checkNickName}"
+      th:data-check-email="@{/member/checkEmail}" th:data-send-code="@{/email/sendCode}"
+      th:data-verify-code="@{/email/verifyCode}" th:data-csrf-header="${_csrf.headerName}" th:data-csrf-token="${_csrf.token}">
 
     <!-- 아이디 -->
     <div class="mb-3">
         <label>아이디</label>
-        <input class="form-control" th:field="*{memberId}" id="memberId" required />
+        <input class="form-control" th:field="*{memberId}" id="memberId" pattern="[A-Za-z0-9]{4,64}" title="영문과 숫자 4~64자" required />
         <div id="idLabel" class="mt-1" style="font-size:14px;"></div>
     </div>
 
     <!-- 비밀번호 -->
     <div class="mb-3">
         <label>비밀번호</label>
-        <input type="password" class="form-control" th:field="*{password}" id="password" required />
+        <input type="password" class="form-control" th:field="*{password}" id="password" minlength="8" required />
         <div id="passwordLabel" class="mt-1" style="font-size:14px;"></div>
     </div>
 
@@ -73,12 +74,12 @@
         </div>
     </div>
 
-    <input type="hidden" id="emailVerified" value="false">
 
     <!-- 주소 -->
     <div class="mb-3">
         <label>주소</label>
-        <input class="form-control mb-2" id="address1" readonly placeholder="주소 검색 클릭" onclick="execDaumPostcode()">
+        <button class="btn btn-outline-secondary btn-sm mb-2" type="button" id="searchAddress" hidden>주소 검색</button>
+        <input class="form-control mb-2" id="address1" placeholder="기본 주소">
         <input class="form-control" id="address2" placeholder="상세주소">
         <input type="hidden" id="address" th:field="*{address}" />
     </div>
@@ -101,6 +102,7 @@
 </main>
 <footer th:replace="~{layouts/footer :: footer}"></footer>
 
-<script th:src="@{/js/joinForm.js}"></script>
+<script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js" defer></script>
+<script th:src="@{/js/joinForm.js}" defer></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ package com.example.outven.controller;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -19,13 +20,14 @@ import org.springframework.web.multipart.MultipartFile;
 import com.example.outven.dto.CommentPageInfo;
 import com.example.outven.dto.PageInfo;
 import com.example.outven.entity.Board;
+import com.example.outven.entity.BoardCategories;
 import com.example.outven.entity.Board_comment;
-import com.example.outven.entity.Member;
+import com.example.outven.service.security.MemberPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import com.example.outven.service.BoardService;
 import com.example.outven.service.FileService;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 
 @Controller
 @RequestMapping("/board") // 🔥 여기 추가: board 전용 경로
@@ -37,30 +39,35 @@ public class BoardController {
     @Autowired
     private FileService fileService;
 
+    private static final Map<String, String> CATEGORIES = Map.of(
+            "reporter_news_BoardList", "리포터뉴스", "tipBoardList", "팁 & 공략 게시판",
+            "patchBoardList", "패치 & 정보 게시판", "positionBoardList", "포지션 게시판",
+            "recommend_BoardList", "추천 게시판", "freeBoardList", "자유 게시판",
+            "accidentBoardList", "사건 & 사고 게시판", "suggest_report_BoardList", "사이트 건의 / 제보",
+            "imageBoardList", "이미지게시판");
+
     private String mapTypeToCategory(String type) {
-        return switch (type) {
-            case "reporter_news_BoardList" -> "리포터뉴스";
-            case "tipBoardList" -> "팁 & 공략 게시판";
-            case "patchBoardList" -> "패치 & 정보 게시판";
-            case "positionBoardList" -> "포지션 게시판";
-            case "recommend_BoardList" -> "추천 게시판";
-            case "freeBoardList" -> "자유 게시판";
-            case "accidentBoardList" -> "사건 & 사고 게시판";
-            case "suggest_report_BoardList" -> "사이트 건의 / 제보";
-            case "imageBoardList" -> "팬아트/카툰 게시판";
-            default -> throw new IllegalArgumentException("존재하지 않는 게시판 타입입니다: " + type);
-        };
+        String category = CATEGORIES.get(type);
+        if (category == null) throw new IllegalArgumentException("존재하지 않는 게시판입니다.");
+        return category;
+    }
+
+    private String boardType(String category) {
+        String canonical = BoardCategories.canonical(category);
+        return CATEGORIES.entrySet().stream().filter(e -> e.getValue().equals(canonical))
+                .map(Map.Entry::getKey).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 게시판입니다."));
     }
 
     private List<String> getCategoryOptions(String boardCategory) {
-        return switch (boardCategory) {
+        return switch (BoardCategories.canonical(boardCategory)) {
             case "사건 & 사고 게시판" -> List.of("욕설", "잠수", "게임방해", "헬퍼", "오토");
             case "리포터뉴스" -> List.of("국내", "해외", "대회소식");
             case "팁 & 공략 게시판" -> List.of("공략", "팁", "정보");
             case "패치 & 정보 게시판" -> List.of("패치", "공지", "기타");
             case "포지션 게시판" -> List.of("탑", "정글", "미드", "원딜", "서폿");
             case "사이트 건의 / 제보" -> List.of("건의", "제보");
-            case "팬아트/카툰 게시판" -> List.of("일반", "습작", "기타");
+            case "이미지게시판" -> List.of("일반", "습작", "기타");
             default -> null;
         };
     }
@@ -72,25 +79,22 @@ public class BoardController {
                                     @RequestParam(name = "detail_category", required = false) String detail_category,
                                     @RequestParam(name = "name", required = false) String name,
                                     @RequestParam(name = "keyword", required = false) String keyword,
-                                    Model model, HttpServletRequest request) {
+                                    Model model) {
 
         String boardCategory = mapTypeToCategory(type);
-
-        HttpSession session = request.getSession();
-        model.addAttribute("member", session.getAttribute("member"));
 
         Pageable pageable = PageRequest.of(page, 20, Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<Board> boardPage;
 
         if ("추천 게시판".equals(boardCategory)) {
             boardPage = boardService.getRecommendedBoards(10, pageable);
-        } else if (keyword != null && name != null) {
+        } else if (keyword != null && !keyword.isEmpty() && name != null) {
             switch (name) {
                 case "subject" -> boardPage = boardService.searchByTitleAndCategory(keyword, boardCategory, pageable);
                 case "content" -> boardPage = boardService.searchByContentAndCategory(keyword, boardCategory, pageable);
                 case "nicname" -> boardPage = boardService.searchByNickNameAndCategory(keyword, boardCategory, pageable);
                 case "category" -> boardPage = boardService.searchByMemberIdAndCategory(keyword, boardCategory, pageable);
-                case "subjcont" -> boardPage = boardService.searchByTitleOrContentAndCategory(keyword, keyword, boardCategory, pageable);
+                case "subjcont" -> boardPage = boardService.searchByTitleOrContentAndCategory(keyword, boardCategory, pageable);
                 default -> boardPage = boardService.getBoardListByCategory(boardCategory, pageable);
             }
         } else if (detail_category != null && !detail_category.isEmpty()) {
@@ -115,6 +119,7 @@ public class BoardController {
         PageInfo pageInfo = new PageInfo(currentPage, totalPages, pageNumbers);
 
         model.addAttribute("boardPage", boardPage);
+        model.addAttribute("boardType", type);
         model.addAttribute("pageInfo", pageInfo);
         model.addAttribute("category", boardCategory);
         model.addAttribute("detail_category", detail_category);
@@ -122,7 +127,7 @@ public class BoardController {
         model.addAttribute("name", name);
         model.addAttribute("categoryOptions", categoryOptions);
 
-        if ("팬아트/카툰 게시판".equals(boardCategory)) {
+        if ("이미지게시판".equals(boardCategory)) {
             return "board/imageBoardList";
         } else {
             return "board/BoardList";
@@ -133,21 +138,13 @@ public class BoardController {
     @GetMapping("/view")
     public String boardView(Model model, @RequestParam("board_num") int board_num,
                              @RequestParam(name = "page", defaultValue = "0") int page,
-                             @RequestParam(name = "category") String board_category,
                              @RequestParam(name = "comPg", defaultValue = "1") int comPg,
-                             HttpServletRequest request) {
-
-        HttpSession session = request.getSession();
-        model.addAttribute("member", session.getAttribute("member"));
-
+                             @AuthenticationPrincipal MemberPrincipal member) {
         boardService.updateHit(board_num);
         Board board = boardService.boardView(board_num);
         model.addAttribute("board", board);
-
-        boolean isMemId = false;
-        if (session.getAttribute("member") instanceof Member member) {
-            isMemId = board.getMemberId().equals(member.getMemberId());
-        }
+        model.addAttribute("boardType", boardType(board.getBoardCategory()));
+        boolean isMemId = member != null && member.getMemberId().equals(board.getMemberId());
 
         Pageable commentPageable = PageRequest.of(comPg - 1, 10, Sort.by(Sort.Direction.DESC, "commentLogtime"));
         Page<Board_comment> commentPage = boardService.getCommentList(board_num, commentPageable);
@@ -170,113 +167,88 @@ public class BoardController {
         model.addAttribute("page", page);
         model.addAttribute("board_num", board_num);
         model.addAttribute("isMemId", isMemId);
-        model.addAttribute("category", board_category);
+        model.addAttribute("category", board.getBoardCategory());
 
         return "board/BoardView";
     }
 
-    // 🔹 게시글 작성 폼
     @GetMapping("/writeForm")
-    public String boardWriteForm(Model model, HttpServletRequest request) {
-        HttpSession session = request.getSession();
-        model.addAttribute("member", session.getAttribute("member"));
-        return "board/boardWriteForm";
+    public String boardWriteForm(@RequestParam String category, Model model) {
+        boardType(category);
+        model.addAttribute("category", category);
+        model.addAttribute("categoryOptions", getCategoryOptions(category));
+        return "board/BoardWriteForm";
     }
 
-    // 🔹 게시글 작성 처리
-    @PostMapping("/write")
-    public String boardWrite(@RequestParam("img") MultipartFile multipartFile,
-                              @RequestParam String member_id,
-                              @RequestParam String nick_name,
-                              @RequestParam String detail_category,
-                              @RequestParam String board_title,
-                              @RequestParam String board_content,
-                              @RequestParam String board_category,
-                              Model model, HttpServletRequest request) {
-
-        HttpSession session = request.getSession();
-        model.addAttribute("member", session.getAttribute("member"));
-
+    @PostMapping({"/write", "/imageBoardWrite"})
+    public String boardWrite(@RequestParam(required = false) MultipartFile img,
+                             @RequestParam(defaultValue = "") String detail_category, @RequestParam String board_title,
+                             @RequestParam String board_content, @RequestParam(defaultValue = "이미지게시판") String board_category,
+                             @AuthenticationPrincipal MemberPrincipal member, RedirectAttributes redirect) {
+        boardType(board_category);
         Board board = new Board();
-        board.setBoardCategory(board_category);
-        board.setMemberId(member_id);
-        board.setNickName(nick_name);
+        board.setBoardCategory(BoardCategories.canonical(board_category));
+        board.setMemberId(member.getMemberId());
+        board.setNickName(member.getNickName());
         board.setDetailCategory(detail_category);
         board.setBoardTitle(board_title);
         board.setBoardContent(board_content);
         board.setCreatedAt(LocalDateTime.now());
-
-        String fileName = fileService.storeFile(multipartFile);
-        board.setBoardImg(fileName);
-
+        if (img != null && !img.isEmpty()) {
+            board.setBoardImg(fileService.storeFile(img));
+        }
         boardService.saveBoard(board);
-        return "redirect:/board/" + board_category;
+        return redirectToBoard(board, redirect);
     }
 
-    // 🔹 게시글 삭제
-    @GetMapping("/delete")
-    public String boardDelete(Model model, @RequestParam int board_num, @RequestParam String category, HttpServletRequest request) {
-        HttpSession session = request.getSession();
-        Member member = (Member) session.getAttribute("member");
-        Board board = boardService.boardView(board_num);
-
-        if (member == null || !board.getMemberId().equals(member.getMemberId())) {
-            throw new RuntimeException("본인의 글만 삭제할 수 있습니다.");
-        }
-
-        boardService.deleteBoard(board_num);
-        model.addAttribute("result", true);
-        model.addAttribute("category", category);
-        model.addAttribute("action", "delete");
-        return "board/BoardResult";
+    @PostMapping({"/delete", "/imageBoardDelete"})
+    public String boardDelete(@RequestParam int board_num, @AuthenticationPrincipal MemberPrincipal member) {
+        Board board = ownedBoard(board_num, member);
+        if (!boardService.deleteBoard(board_num)) throw new IllegalStateException("게시글을 삭제하지 못했습니다.");
+        return "redirect:/board/" + boardType(board.getBoardCategory());
     }
 
-    // 🔹 게시글 수정 폼
     @GetMapping("/modifyForm")
-    public String boardModifyForm(@RequestParam int board_num, Model model, HttpServletRequest request) {
-        HttpSession session = request.getSession();
-        Member member = (Member) session.getAttribute("member");
-        if (member == null) {
-            throw new RuntimeException("로그인이 필요합니다.");
-        }
-        Board board = boardService.boardView(board_num);
-        if (!board.getMemberId().equals(member.getMemberId())) {
-            throw new RuntimeException("본인의 글만 수정할 수 있습니다.");
-        }
-
+    public String boardModifyForm(@RequestParam int board_num, Model model, @AuthenticationPrincipal MemberPrincipal member) {
+        Board board = ownedBoard(board_num, member);
         model.addAttribute("board", board);
-        model.addAttribute("member", member);
-        return "board/boardModifyForm";
+        model.addAttribute("categoryOptions", getCategoryOptions(board.getBoardCategory()));
+        return "board/BoardModifyForm";
     }
 
-    // 🔹 게시글 수정 처리
-    @PostMapping("/modify")
+    @PostMapping({"/modify", "/imageBoardModify"})
     public String boardModify(@RequestParam int board_num,
-                              @RequestParam String board_title,
-                              @RequestParam String board_content,
-                              @RequestParam String detail_category,
-                              @RequestParam(required = false) MultipartFile img,
-                              Model model) {
-
-        Board board = boardService.boardView(board_num);
+                              @RequestParam String board_title, @RequestParam String board_content,
+                              @RequestParam(required = false) String detail_category, @RequestParam(required = false) MultipartFile img,
+                              @RequestParam(required = false) MultipartFile img2,
+                              @AuthenticationPrincipal MemberPrincipal member, RedirectAttributes redirect) {
+        Board board = ownedBoard(board_num, member);
         board.setBoardTitle(board_title);
         board.setBoardContent(board_content);
-        board.setDetailCategory(detail_category);
+        if (detail_category != null) board.setDetailCategory(detail_category);
         board.setUpdatedAt(LocalDateTime.now());
-
-        if (img != null && !img.isEmpty()) {
-            String fileName = fileService.storeFile(img);
-            board.setBoardImg(fileName);
+        MultipartFile replacement = img == null || img.isEmpty() ? img2 : img;
+        if (replacement != null && !replacement.isEmpty()) {
+            board.setBoardImg(fileService.storeFile(replacement));
         }
-
         boardService.saveBoard(board);
-        model.addAttribute("result", true);
-        model.addAttribute("board_num", board.getBoardNum());
-        model.addAttribute("category", board.getBoardCategory());
-        model.addAttribute("action", "modify");
-        return "board/BoardResult";
+        return redirectToBoard(board, redirect);
     }
-    
+
+    private Board ownedBoard(int id, MemberPrincipal member) {
+        Board board = boardService.boardView(id);
+        if (!member.getMemberId().equals(board.getMemberId())) {
+            throw new AccessDeniedException("본인의 글만 변경할 수 있습니다.");
+        }
+        return board;
+    }
+
+    private String redirectToBoard(Board board, RedirectAttributes redirect) {
+        redirect.addAttribute("board_num", board.getBoardNum());
+        redirect.addAttribute("category", board.getBoardCategory());
+        return "redirect:/board/view";
+    }
+
     @GetMapping("/popular")
     public ResponseEntity<List<Board>> getPopularBoards() {
         StopWatch sw = new StopWatch();

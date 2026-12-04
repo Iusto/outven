@@ -1,8 +1,8 @@
 plugins {
     id 'java'
     id 'war' // 반드시 추가!
-    id 'org.springframework.boot' version '3.2.2'
-    id 'io.spring.dependency-management' version '1.1.4'
+    id 'org.springframework.boot' version '4.0.10'
+    id 'io.spring.dependency-management' version '1.1.7'
 }
 
 group = 'com.example'
@@ -19,16 +19,23 @@ repositories {
 dependencies {
     implementation 'org.projectlombok:lombok:1.18.30'
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
-    implementation 'com.oracle.database.jdbc:ojdbc8:19.20.0.0'
+    // Stay on the driver line used with the application's Oracle 18c XE database.
+    runtimeOnly 'com.oracle.database.jdbc:ojdbc8:19.33.0.0'
+    runtimeOnly 'org.hibernate.orm:hibernate-community-dialects'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
-    implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation group: 'org.springframework.boot', name: 'spring-boot-starter-mail', version: '3.2.2'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    // Keep the existing Redis serializer and its cached JSON format on Boot 4.
+    runtimeOnly 'com.fasterxml.jackson.core:jackson-databind'
     
     // 내장 Tomcat 제거 (외장 Tomcat 사용을 위해 필요)
-    providedRuntime 'org.springframework.boot:spring-boot-starter-tomcat'
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    providedRuntime 'org.springframework.boot:spring-boot-starter-tomcat-runtime'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'com.h2database:h2'
     
     // Spring Security 의존성 추가
     implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -38,6 +45,10 @@ dependencies {
 
     // 비밀번호 암호화 (BCryptPasswordEncoder 등)
     implementation 'org.springframework.security:spring-security-crypto'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
 }
 
 // WAR 파일 생성 설정

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>회원정보 수정 | Outven</title>
+  <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}">
+</head>
+<body class="bg-light">
+<header th:replace="~{layouts/header :: header}"></header>
+<main class="container py-4" style="max-width: 640px">
+  <h1 class="h3 mb-4">회원정보 수정</h1>
+  <p th:if="${error}" th:text="${error}" class="text-danger" role="alert"></p>
+  <form class="card p-3 mb-4" th:action="@{/modify}" method="post">
+    <p>아이디 <strong th:text="${member.memberId}"></strong></p>
+    <label>이름 <input class="form-control mb-2" name="membername" th:value="${member.membername}" required></label>
+    <label>이메일 <input class="form-control mb-2" type="email" name="email" th:value="${member.email}" required></label>
+    <label>전화번호 <input class="form-control mb-2" type="tel" name="phone" th:value="${member.phone}"></label>
+    <label>주소 <input class="form-control mb-2" name="address" th:value="${member.address}"></label>
+    <label>새 비밀번호 (변경 시에만 입력, 8자 이상) <input class="form-control mb-2" type="password" name="password1" autocomplete="new-password" minlength="8"></label>
+    <label>현재 비밀번호 <input class="form-control mb-3" type="password" name="currentPassword" autocomplete="current-password" required></label>
+    <button class="btn btn-primary" type="submit">저장하고 다시 로그인</button>
+  </form>
+  <details>
+    <summary>회원 탈퇴</summary>
+    <form class="card p-3" th:action="@{/memberLeave}" method="post">
+      <p>탈퇴하면 이 아이디로 다시 가입할 수 없습니다. 작성한 글과 댓글은 게시판에 남습니다.</p>
+      <label>현재 비밀번호 <input class="form-control mb-2" type="password" name="password1" autocomplete="current-password" required></label>
+      <button class="btn btn-outline-danger" type="submit">계정 삭제</button>
+    </form>
+  </details>
+</main>
+<footer th:replace="~{layouts/footer :: footer}"></footer>
+</body>
+</html>

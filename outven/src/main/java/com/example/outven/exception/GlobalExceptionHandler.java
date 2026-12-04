@@ -8,6 +8,16 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<Void> handleAccessDenied() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    @ExceptionHandler(org.springframework.web.ErrorResponseException.class)
+    public ResponseEntity<Void> handleHttpError(org.springframework.web.ErrorResponseException error) {
+        return ResponseEntity.status(error.getStatusCode()).build();
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<String> handleAllExceptions(Exception e) {
         // 로그 출력이 필요한 경우: e.printStackTrace();

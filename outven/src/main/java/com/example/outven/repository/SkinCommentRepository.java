@@ -1,29 +1,19 @@
 package com.example.outven.repository;
 
+import com.example.outven.entity.SkinComment;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-
-import com.example.outven.entity.SkinComment;
-import jakarta.transaction.Transactional;
 
 public interface SkinCommentRepository extends JpaRepository<SkinComment, Integer> {
+    @Query("select c from SkinComment c where c.skinCode = :code "
+            + "order by case when c.skin_re_ref = 0 then c.skin_com_num else c.skin_re_ref end desc, c.skin_re_seq, c.skin_com_num")
+    Page<SkinComment> discussion(int code, Pageable pageable);
 
-    // ✅ 스킨 코드가 일치한 댓글을 **페이징 처리**하여 조회 (JPA 방식)
-    Page<SkinComment> findBySkinCode(int skinCode, Pageable pageable);
-
-    // ✅ 챔피언 코드별 댓글 개수 조회
-    long countByChampCode(int champCode);
-
-    // ✅ 스킨 코드별 댓글 개수 조회
-    long countBySkinCode(int skinCode);
-
-    // ✅ 답글 작성 시 순서 업데이트
-    @Transactional
     @Modifying
-    @Query("UPDATE SkinComment s SET s.skin_re_seq = s.skin_re_seq + 1 WHERE s.skin_re_ref = :ref AND s.skin_re_seq > :seq")
-    int updateSkinSeq(@Param("ref") int ref, @Param("seq") int seq);
+    @Query("update SkinComment c set c.skin_re_seq = c.skin_re_seq + 1 "
+            + "where c.skin_re_ref = :thread and c.skin_re_seq > :sequence")
+    int updateSkinSeq(int thread, int sequence);
 }

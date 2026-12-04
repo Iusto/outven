@@ -1,14 +1,19 @@
 package com.example.outven.repository;
 
-import java.util.List;
-
+import com.example.outven.entity.Champion;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
-import com.example.outven.entity.Champion;
-
 public interface ChampionRepository extends JpaRepository<Champion, Integer> {
-	@Query(value = "select * from champion order by champ_code",
-			nativeQuery = true)
-	List<Champion> findAllOrderByChamp_Code();
+    @Query("select c from Champion c order by c.champ_code")
+    Page<Champion> catalogue(Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Champion c where c.champ_code = :champCode")
+    Optional<Champion> forRating(int champCode);
 }

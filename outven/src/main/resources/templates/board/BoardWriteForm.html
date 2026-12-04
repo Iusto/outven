@@ -20,8 +20,6 @@
 
 		<form th:action="@{/board/write}" method="post"
 			enctype="multipart/form-data">
-			<input type="hidden" name="member_id" th:value="${member?.memberId}" />
-			<input type="hidden" name="nick_name" th:value="${member?.nickName}" />
 			<input type="hidden" name="board_category" th:value="${category}" />
 
 			<!-- detail_category -->
@@ -51,7 +49,7 @@
 			<!-- 이미지 -->
 			<div class="mb-3">
 				<label for="board_img" class="form-label">이미지 업로드 (선택)</label> <input
-					type="file" name="board_img" class="form-control" id="board_img" />
+					type="file" name="img" class="form-control" id="board_img" />
 			</div>
 
 			<div class="text-end">

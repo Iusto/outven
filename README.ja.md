@@ -1,133 +1,57 @@
-# 🚀 Outven - 掲示板アーキテクチャのリファクタリングとセキュリティ強化
+# Outven
 
-## 📌 プロジェクト概要
-Outvenは、バックエンド構造とMVCアーキテクチャに慣れるための掲示板チームプロジェクトとして始まりました。  
-当初は基本機能の実装に重点を置いていましたが、開発後に構造的な問題やセキュリティ上の脆弱性、保守性の難しさを実感し、全面的なリファクタリングを行いました。
+Outven はゲーム掲示板、コメントと投票、会員管理、チャンピオンとスキンの情報を扱う Spring MVC アプリケーションです。2024 年 2 月、非情報系出身者を中心とする 4 人の教育プロジェクトとして始めました。チーム開発の終了後、約 1 か月かけて個人でリファクタリングを行い、2025 年 5 月には人気投稿の取得に Redis キャッシュを導入しました。[한국어 문서](README.md)
 
-2024年2月、非情報系出身者中心の4人チームで開発後、**約1ヶ月間かけて個人で全面リファクタリング**を実施しました。
+## 掲示板のリファクタリング
 
-## 🎯 リファクタリングの目的
-- 重複したコントローラの統合と掲示板分岐戦略の適用
-- セキュリティ問題の解決（セッション処理、平文パスワード、認証バイパスなど）
-- Thymeleafベースのテンプレート構造の整理
-- SRPに基づくサービス/ユーティリティ分離とテストの容易化
+チーム開発時には各掲示板に専用のコントローラと Mustache テンプレートがありました。リファクタリング後は、自由・攻略・パッチ情報など 9 種類の掲示板を共通の `BoardController` でカテゴリーに対応付けています。一覧と検索の処理を共有し、画像掲示板には専用ビューを残しました。ヘッダー、ナビゲーション、フッターは Thymeleaf Fragment で共通化しました。[掲示板コントローラ](outven/src/main/java/com/example/outven/controller/BoardController.java) · [共通レイアウト](outven/src/main/resources/templates/layouts)
 
-## ⚙️ システムアーキテクチャ
-- バックエンド：Java 17, Spring Boot, Spring Security
-- データベース：Oracle 18c XE, JPA
-- セッション：Redis + Spring Session
-- テンプレート：Thymeleaf
-- デプロイ：Gradle + WAR + 外部Tomcat（現在はローカル専用）
+| ソースファイルの比較 | チーム開発版 | 個人リファクタリング後の公開版 |
+|---|---:|---:|
+| `controller` パッケージ直下の Java ファイル | 15 | 11 |
+| `templates/` 以下のテンプレート | Mustache 104 | HTML 35 |
 
-## 🧩 主な技術適用と改善事例
+チーム開発版と公開コミット `9f899ac` の同じソースディレクトリを比較しました。テンプレートには共通フラグメントを含め、ビルド時のコピーを除いています。[リファクタリング後の公開版](https://github.com/Iusto/outven/tree/9f899acb99d247f9fb8231eb305441337e4d9a5b)
 
-### 掲示板構造の改善
-- `BoardController`の単一化と`Enum`による分岐処理
-- `Controller` → `Service` → `DTO/Entity` → `Repository` の階層構成
+## 実装
 
-### 認証とセキュリティの改善
-- パスワード：平文 → BCryptハッシュ化
-- Spring Securityによる認証処理
-- Redisベースのセッション管理 → 重複ログインの防止
-- `ControllerAdvice`によるグローバル例外処理の導入
+- **投稿の取得** — 一覧はカテゴリー単位でページングし、詳細画面ではコメントを別にページングします。人気投稿は Redis から取得し、キャッシュミス時には閲覧数上位 10 件を DB から読み出して 30 秒間保存します。[掲示板サービス](outven/src/main/java/com/example/outven/service/BoardService.java) · [投稿リポジトリ](outven/src/main/java/com/example/outven/repository/BoardRepository.java)
+- **会員と管理者** — 登録時にメールアドレスを確認し、パスワードは BCrypt ハッシュで保存します。パスワード再設定コードは対象の会員だけが一度だけ使えます。パスワード再設定、管理者権限の変更、アカウントの停止は既存のログインセッションにも反映されます。管理機能と投稿の作成・編集はログイン中の会員の権限に基づいて判定します。[セキュリティ設定](outven/src/main/java/com/example/outven/service/security/SecurityConfig.java) · [会員機能の回帰テスト](outven/src/test/java/com/example/outven/AccountFlowTests.java) · [権限の回帰テスト](outven/src/test/java/com/example/outven/SecurityFlowTests.java)
+- **ファイルとエラーレスポンス** — 投稿の作成・更新に伴うファイルの保存は `FileService` が担当します。共通の `@ControllerAdvice` は不正な引数とサーバー例外を HTTP 400・500 に変換します。[ファイルサービス](outven/src/main/java/com/example/outven/service/FileService.java) · [例外処理](outven/src/main/java/com/example/outven/exception/GlobalExceptionHandler.java)
 
-### パフォーマンス最適化
-- `Pageable` + フェッチ戦略改善 → N+1問題の解消
-- 掲示板ページングのレスポンス速度を約40%改善（ローカルでの1万件テスト基準）
+## ビルドと実行
 
-## 📈 リファクタリング前後の比較
+Java 17、Spring Boot 4.0.10、Spring Data JPA/Hibernate、Oracle 18c XE、Redis、Thymeleaf、Bootstrap を使用します。Gradle Wrapper 8.14.8 でテストと WAR のパッケージングを行います。リポジトリのルートから実行してください。
 
-| 項目 | Before | After |
-|------|--------|-------|
-| 掲示板構造 | コントローラ複数実装 | BoardController + Enumによる統合 |
-| セッション管理 | HttpSession | Spring Session + Redis |
-| 認証/セキュリティ | 平文パスワード、認証バイパス | BCrypt, Spring Security, 認証URL保護 |
-| テンプレート | Mustache | Thymeleaf Fragmentによる統合 |
-| APIレスポンス | 非一貫性あり | ResponseEntityによる統一 |
-| 例外処理 | try-catch中心 | ControllerAdviceによる全体処理 |
-| ファイル処理 | Controllerに直接記述 | FileServiceとして分離 |
-| コメント処理 | DAO方式 | REST API + 非同期UX向上 |
-
-## 🧠 回顧と成長
-チームプロジェクトの構造的な限界を感じ、自ら改善に取り組んだことで、  
-セキュリティ、設計、保守性、性能といった実務で重要な観点を体験できました。  
-この経験は、後続プロジェクト「별 헤는 밤（星を数える夜）」における構造設計や認証機能拡張の土台となりました。
-
----
-
-## 🛠 技術スタック
-
-| 分類 | 技術 |
-|------|------|
-| バックエンド | Java 17, Spring Boot, Spring Security, JPA, Lombok |
-| フロントエンド | Thymeleaf, Bootstrap 5.3, JavaScript, jQuery |
-| インフラ | Oracle 18c XE, Redis, STS4, Gradle, 外部Tomcat（WAR） |
-| その他 | Ajax, BCrypt, ResponseEntity, ERD設計 |
-
----
-
-## 📈 パフォーマンスおよび構造の改善指標
-
-| 項目 | Before | After | 改善効果 |
-|------|--------|-------|-----------|
-| テンプレート描画速度 | 平均120ms | 70ms | Thymeleaf構造統合により約40%改善 |
-| コントローラ数 | 15以上 | 11へ統合 | 重複排除により保守範囲が約27%減少 |
-| コメントAPI構造 | 未実装またはController内 | `CommentRestController`で分離 | UX向上とSRP原則の適用 |
-| 掲示板構造処理 | 掲示板ごとに個別実装 | `BoardController` + Enum活用 | 一貫性と拡張性の確保 |
-| ファイル処理構造 | Controllerで直接処理 | FileServiceで分離 | テストや保守が容易に |
-| コード階層構成 | 一部Service/DTOあり | DTO/Service/Entity/Validatorで分離 | テストや保守性が向上 |
-| APIレスポンス形式 | 多様な返却形式 | `ResponseEntity`で統一 | 一貫性とドキュメント化が容易に |
-| セキュリティ機能数 | 無し | 最低3種以上導入 | 認証・暗号化・セッション管理など実務標準に対応 |
-
-> 📌 上記指標は、ローカル環境（32GB RAM, Ryzen 7 7800X, SSD）にてChrome DevToolsで測定
-
----
-
-## 🧩 システムアーキテクチャ
-
-![Outven アーキテクチャ](/docs/architecture.png)
-
-Spring Bootをベースに、Controller、Service、Repository、Security、Redis、Oracle DB等を明確に分離  
-→ 保守性と拡張性を強化
-
----
-
-## 🗃 ERD（データベース構造図）
-
-![Outven ERD](/docs/erd.png)
-
-- ユーザー、掲示板、投稿、コメント、ロール、メール認証のテーブルで構成  
-- `User` ↔ `Role`, `Post`, `Comment`, `EmailVerification` の関連  
-- `Post` ↔ `Board` の連結構造
-
----
-
-## 🚀 実行方法
-
-```bash
-git clone https://github.com/yourname/outven.git
+```powershell
 cd outven
-./gradlew clean build
+.\gradlew.bat clean build
 ```
 
-> 📌 Oracle DBの設定が必要（application.yml または .properties）
-> 📌 外部TomcatによるWAR形式のデプロイをサポート
+Linux・macOS では同じディレクトリで `./gradlew clean build` を実行します。成果物は `outven/build/libs/` に出力されます。通常の WAR は Tomcat 11 など Servlet 6.1 以上の外部コンテナに配置でき、実行可能 WAR は `java -jar` で起動できます。コンテキストテスト・機能テストには専用のテストプロファイルを使います。実際に起動する前にデータベースのスキーマと実行環境の設定が必要です。[ビルド設定](outven/build.gradle) · [実行環境の設定](docs/runtime-configuration.md)
 
----
+2026-12-04 のローカル `clean build` では全 26 件のテストが通過し、外部 Tomcat 11.0.29 で両方の WAR の起動を確認しました。隔離した Oracle でも会員機能のテスト 9 件がすべて通過しました。
 
-## 📅 今後の改善予定
+## Oracle での検証とトップページの一覧取得
 
-* Redisベースのメール認証状態の保存
-* JUnit / Mockitoによるテストコードの拡充
-* 掲示板のソート・フィルター条件の強化
-* 管理者向け統計機能（活動ログ、ユーザー分析など）
+ローカルの Oracle 18c XE 18.4 の空スキーマに DDL を適用し、テーブルを作成しました。Hibernate のマッピング検証を通過し、投稿・コメント・投票の保存、取得、削除を確認しました。[Oracle の検証記録と再現手順](docs/ORACLE-VERIFICATION.md)
 
----
+トップページの 6 つの一覧では総ページ数を表示しないため、各一覧の総件数を数えるクエリを省きました。同じ Oracle 環境にテスト用の投稿を 500 件用意し、新旧両方式を 10 組ウォームアップしてから 40 組を交互に計測しました。どちらも同じ 52 件を同じ順序で返しました。表の時間は、6 つの一覧を DB から取得する区間の値です。[クエリ変更と H2 での比較](docs/home-board-queries.md)
 
-## 🙌 感想と成長
+| トップページの一覧取得 | 変更前 | 変更後 |
+|---|---:|---:|
+| SQL 実行回数 | 12 回 | 6 回 |
+| 取得時間の中央値 | 17.701 ms | 13.394 ms |
+| 取得時間の 95 パーセンタイル | 30.092 ms | 24.982 ms |
 
-非情報系出身者4人のチームで始めたOutvenは、設計未熟さゆえに機能が分散し、構造が複雑でした。  
-プロジェクト終了後、**約1ヶ月間個人で全面リファクタリング**を行いました。
+## 構成図とデータベース
 
-この過程で、Springベースのアーキテクチャ設計、セキュリティ対応、パフォーマンス改善を実践的に経験し、  
-**一人でも実務レベルのWebプロジェクトを完遂できるという自信**と、**技術的な成長**を実感しました。
+以下はチーム開発と個人リファクタリング当時の設計資料です。新しいテスト環境では、リポジトリの DDL とマイグレーションを参照してください。[Oracle のテーブル定義](oracle_ddl_OutvenDB.sql) · [スキーマ変更履歴](db/migrations)
+
+![Outven アーキテクチャ](docs/architecture.png)
+
+![Outven ERD](docs/erd.png)
+
+## 振り返り
+
+最初はチームでバックエンド開発と MVC の構成を学ぶことに集中しました。その後、複数の掲示板で同じ修正を繰り返す中で、画面と検索条件をどこまで共有できるかを検討し、認証とファイル処理の責務をコントローラから切り離しました。約 1 か月の個人リファクタリングをやり遂げたことで、一人でも Web プロジェクトを最後まで進められるという自信がつきました。この経験は、後続プロジェクト「별 헤는 밤（星を数える夜）」の構造設計と認証機能にも生きています。

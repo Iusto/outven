@@ -11,7 +11,7 @@
     </h5>
 
     <!-- 비로그인 -->
-    <div th:if="${member == null}">
+    <div th:if="${currentMember == null}">
       <p class="small mb-2">
         로그인하고<br><span class="text-primary fw-semibold">출석보상</span> 받으세요!
       </p>
@@ -23,13 +23,15 @@
     </div>
 
     <!-- 로그인 -->
-    <div th:if="${member != null}">
+    <div th:if="${currentMember != null}">
       <div class="mb-2">
-        <strong th:text="${member.nick_name} + '님 환영합니다!'"></strong>
-        <p class="mb-1 small"><i class="bi bi-bar-chart-fill me-1"></i>레벨: <span th:text="${member.member_level}"></span></p>
-        <p class="mb-1 small"><i class="bi bi-lightning-fill me-1"></i>EXP: <span th:text="${member.member_exp}"></span></p>
+        <strong th:text="${currentMember.nickName} + '님 환영합니다!'"></strong>
+        <p class="mb-1 small"><i class="bi bi-bar-chart-fill me-1"></i>레벨: <span th:text="${currentMember.level}"></span></p>
+        <p class="mb-1 small"><i class="bi bi-lightning-fill me-1"></i>EXP: <span th:text="${currentMember.exp}"></span></p>
       </div>
-      <button class="btn btn-sm btn-danger w-100 mb-2" th:onclick="|location.href='@{/logout}'|">로그아웃</button>
+      <form method="post" th:action="@{/logout}">
+        <button class="btn btn-sm btn-danger w-100 mb-2">로그아웃</button>
+      </form>
       <button class="btn btn-sm btn-secondary w-100" th:onclick="|location.href='@{/modifyForm}'|">회원정보수정</button>
     </div>
   </div>

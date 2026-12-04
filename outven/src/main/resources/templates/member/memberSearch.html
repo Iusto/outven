@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>계정 찾기 | Outven</title>
+  <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}">
+</head>
+<body class="bg-light">
+<header th:replace="~{layouts/header :: header}"></header>
+<main class="container py-4" style="max-width: 640px">
+  <h1 class="h3 mb-4">계정 찾기</h1>
+  <p th:if="${message}" th:text="${message}" role="status"></p>
+  <form th:action="@{/idsearch}" method="post" class="card p-3 mb-4">
+    <h2 class="h5">아이디 찾기</h2>
+    <label>이름 <input class="form-control mb-2" name="membername" required></label>
+    <label>등록한 이메일 <input class="form-control mb-3" name="email" type="email" required></label>
+    <button class="btn btn-outline-primary" type="submit">아이디 찾기</button>
+  </form>
+  <form th:action="@{/pwsearch}" method="post" class="card p-3">
+    <h2 class="h5">비밀번호 재설정</h2>
+    <label>아이디 <input class="form-control mb-2" name="member_id" autocomplete="username" required></label>
+    <label>등록한 이메일 <input class="form-control mb-3" name="email" type="email" required></label>
+    <button class="btn btn-primary" type="submit">재설정 코드 받기</button>
+  </form>
+</main>
+<footer th:replace="~{layouts/footer :: footer}"></footer>
+</body>
+</html>

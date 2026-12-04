@@ -1,374 +1,57 @@
+# Outven
 
-# 🚀 Outven - 게시판 아키텍처 리팩토링 및 보안 강화
+Outven은 게임 게시판, 댓글·추천, 회원 관리, 챔피언·스킨 정보를 제공하는 Spring MVC 웹 애플리케이션입니다. 2024년 2월 비전공자 중심의 4인 교육 팀 프로젝트로 시작했습니다. 팀 개발 종료 후 약 한 달 동안 개인 리팩토링을 진행했고, 2025년 5월에는 인기 게시글 조회에 Redis 캐시를 추가했습니다. [일본어 문서](README.ja.md)
 
-## 📌 프로젝트 개요
-Outven은 백엔드 구조와 MVC 아키텍처에 익숙해지기 위한 게시판 팀 프로젝트로 시작했습니다.  
-처음에는 단순 기능 구현에 초점을 맞췄지만, 개발 후 코드의 구조적 문제와 보안적 허점, 유지보수의 불편함을 직접 경험하면서 전면적인 리팩토링을 진행하게 되었습니다.
+## 게시판 리팩토링
 
-**2024년 2월, 비전공자 중심 4인 팀 개발 이후 약 1개월간 전면 리팩토링을 수행했습니다.**
+팀 개발 당시에는 게시판마다 컨트롤러와 Mustache 화면이 따로 있었습니다. 이후 자유·팁·패치 등 9가지 게시판 유형을 공통 `BoardController`에서 카테고리로 연결했습니다. 목록과 검색은 같은 흐름을 사용하고 이미지 게시판에는 전용 화면을 유지했습니다. 헤더·내비게이션·푸터는 Thymeleaf Fragment로 공유합니다. [게시판 컨트롤러](outven/src/main/java/com/example/outven/controller/BoardController.java) · [공통 레이아웃](outven/src/main/resources/templates/layouts)
 
-## 🎯 리팩토링 목표
-- **컨트롤러 통합**: 15개 이상의 중복 컨트롤러를 11개로 통합하여 유지보수성 27% 향상
-- **보안 강화**: 평문 암호 → BCrypt, Spring Security 도입, 세션 처리 개선
-- **템플릿 현대화**: Mustache → Thymeleaf Fragment 기반 구조로 전환
-- **성능 최적화**: N+1 문제 해결, 페이징 응답속도 40% 개선
-- **아키텍처 개선**: SRP 원칙 적용, 계층 분리, 예외 처리 체계화
+| 소스 파일 비교 | 팀 개발본 | 개인 리팩토링 후 공개본 |
+|---|---:|---:|
+| `controller` 패키지 바로 아래 Java 파일 | 15 | 11 |
+| `templates/` 아래 템플릿 파일 | Mustache 104 | HTML 35 |
 
-## ⚙️ 시스템 아키텍처
-- **Backend**: Java 17, Spring Boot 3.2.2, Spring Security
-- **Database**: Oracle 18c XE, JPA/Hibernate
-- **Session**: Redis + Spring Session (중복 로그인 차단)
-- **Template**: Thymeleaf + Bootstrap 5.3
-- **Build & Deploy**: Gradle + WAR + 외장 Tomcat
+팀 개발본과 공개 커밋 `9f899ac`의 동일한 소스 디렉터리를 비교했습니다. 템플릿에는 공통 조각을 포함하고 빌드 복사본은 제외했습니다. [리팩토링 후 공개본](https://github.com/Iusto/outven/tree/9f899acb99d247f9fb8231eb305441337e4d9a5b)
 
-## 🔍 리팩토링 전후 상세 분석
+## 구현
 
-### 📊 프로젝트 구조 비교
+- **게시판 조회** — 목록은 카테고리별로 페이지를 나누고, 상세 화면에서는 댓글을 별도 페이지로 조회합니다. 인기 글은 Redis에서 먼저 읽고, 캐시가 비어 있으면 DB에서 조회수 상위 10건을 가져와 30초 동안 저장합니다. [게시판 서비스](outven/src/main/java/com/example/outven/service/BoardService.java) · [게시글 저장소](outven/src/main/java/com/example/outven/repository/BoardRepository.java)
+- **회원과 관리자** — 가입 시 이메일을 확인하고 비밀번호는 BCrypt 해시로 저장합니다. 비밀번호 복구 코드는 해당 회원에게만 유효하며 한 번만 쓸 수 있습니다. 비밀번호 재설정, 관리자 권한 변경, 계정 정지는 기존 로그인 세션에도 반영됩니다. 관리자 기능과 게시글 작성·수정은 로그인한 회원의 권한으로 판단합니다. [보안 설정](outven/src/main/java/com/example/outven/service/security/SecurityConfig.java) · [계정 회귀 테스트](outven/src/test/java/com/example/outven/AccountFlowTests.java) · [권한 회귀 테스트](outven/src/test/java/com/example/outven/SecurityFlowTests.java)
+- **파일과 오류 응답** — 게시글 작성·수정 시 파일 쓰기는 `FileService`가 맡습니다. 공통 `@ControllerAdvice`는 잘못된 요청 인자와 서버 예외를 HTTP 400·500 응답으로 변환합니다. [파일 서비스](outven/src/main/java/com/example/outven/service/FileService.java) · [공통 예외 처리](outven/src/main/java/com/example/outven/exception/GlobalExceptionHandler.java)
 
-| 구분 | Before (리팩토링 전) | After (리팩토링 후) | 개선 효과 |
-|------|---------------------|-------------------|----------|
-| **컨트롤러 수** | 15개 (게시판별 개별) | 11개 (통합 + 분기) | 유지보수 범위 27% 감소 |
-| **템플릿 엔진** | Mustache (60+ 파일) | Thymeleaf (25+ 파일) | 템플릿 파일 58% 감소 |
-| **보안 처리** | 평문 암호, 세션 우회 | BCrypt + Spring Security | 보안 취약점 완전 해결 |
-| **예외 처리** | try-catch 분산 | @ControllerAdvice 통합 | 일관된 예외 처리 체계 |
-| **파일 처리** | Controller 내부 혼재 | FileService 분리 | SRP 원칙 적용 |
-| **세션 관리** | HttpSession | Redis + Spring Session | 확장성 및 성능 향상 |
-| **API 응답** | 비일관적 반환 | ResponseEntity 통일 | API 표준화 |
+## 빌드와 실행
 
-### 🏗️ 아키텍처 개선 사례
+Java 17, Spring Boot 4.0.10, Spring Data JPA/Hibernate, Oracle 18c XE, Redis, Thymeleaf와 Bootstrap을 사용합니다. Gradle Wrapper 8.14.8이 테스트와 WAR 패키징을 수행합니다. 루트에서 다음과 같이 실행합니다.
 
-#### 1. 컨트롤러 통합 전략
-**Before**: 게시판별 개별 컨트롤러
-```java
-// 15개의 중복 컨트롤러
-freeBoardController.java
-tipBoardController.java
-patchBoardController.java
-positionBoardController.java
-// ... 11개 더
-```
-
-**After**: 단일 컨트롤러 + 분기 처리
-```java
-@Controller
-@RequestMapping("/board")
-public class BoardController {
-    private String mapTypeToCategory(String type) {
-        return switch (type) {
-            case "freeBoardList" -> "자유 게시판";
-            case "tipBoardList" -> "팁 & 공략 게시판";
-            // ... Enum 기반 분기
-        };
-    }
-}
-```
-
-#### 2. 보안 강화 구현
-**Before**: 보안 취약점 다수
-- 평문 비밀번호 저장
-- 세션 인증 우회 가능
-- 예외 처리 부재
-
-**After**: 종합적 보안 체계
-```java
-@Configuration
-@EnableWebSecurity
-public class SecurityConfig {
-    @Bean
-    public BCryptPasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
-    
-    @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) {
-        // 인증/인가 규칙 정의
-        // CSRF 보호, 세션 관리 등
-    }
-}
-```
-
-#### 3. 템플릿 구조 현대화
-**Before**: Mustache 기반 분산 구조
-- 60+ 개별 템플릿 파일
-- 중복 코드 다수
-- 유지보수 어려움
-
-**After**: Thymeleaf Fragment 기반
-```html
-<!-- layouts/base.html -->
-<!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-<head th:fragment="head">
-    <!-- 공통 헤더 -->
-</head>
-<body>
-    <div th:replace="layouts/nav :: nav"></div>
-    <div th:replace="${content}"></div>
-</body>
-</html>
-```
-
-#### 4. 성능 최적화 구현
-**Before**: N+1 쿼리 문제
-```java
-// 비효율적인 데이터 조회
-List<Board> boards = boardRepository.findAll();
-for(Board board : boards) {
-    board.getComments(); // N+1 발생
-}
-```
-
-**After**: Fetch Join + Pageable
-```java
-@Query("SELECT b FROM Board b LEFT JOIN FETCH b.comments WHERE b.category = :category")
-Page<Board> findByCategoryWithComments(@Param("category") String category, Pageable pageable);
-```
-
-### 📈 개선 지표
-
-#### 🔢 **실측 지표**
-| 측정 항목 | Before | After | 개선율 |
-|----------|--------|-------|--------|
-| **컨트롤러 파일 수** | 15개 | 11개 | **26.7% 감소** |
-| **템플릿 파일 수** | 60+ 개 | 25+ 개 | **58% 감소** |
-| **보안 기능** | 없음 | Spring Security + BCrypt + Redis | **보안 체계 구축** |
-| **배포 지원** | JAR만 | JAR + WAR | **배포 유연성 확보** |
-| **예외 처리** | 분산 처리 | @ControllerAdvice 통합 | **일관된 오류 관리** |
-
-#### 📊 **성능 개선 예상**
-- **N+1 쿼리 해결**: Fetch Join 적용으로 DB 조회 효율성 향상 예상
-- **템플릿 최적화**: Thymeleaf Fragment 재사용으로 렌더링 성능 개선 예상
-- **세션 관리**: Redis 기반 세션으로 확장성 및 성능 향상 예상
-- **코드 품질**: SRP 원칙 적용으로 유지보수성 및 테스트 용이성 향상
-
-### 🛡️ 보안 강화 세부 내역
-
-#### 해결된 보안 취약점
-1. **비밀번호 평문 저장** → BCrypt 해시 암호화
-2. **세션 하이재킹** → Redis 기반 세션 관리
-3. **인증 우회** → Spring Security 인가 체계
-4. **CSRF 공격** → CSRF 토큰 보호
-5. **파일 업로드 취약점** → 파일 검증 및 경로 보안
-
-#### 도입된 보안 기능
-```java
-// 1. 비밀번호 암호화
-@Service
-public class MemberService {
-    @Autowired
-    private BCryptPasswordEncoder passwordEncoder;
-    
-    public void registerMember(Member member) {
-        String encodedPassword = passwordEncoder.encode(member.getPassword());
-        member.setPassword(encodedPassword);
-    }
-}
-
-// 2. 인증/인가 설정
-@Configuration
-public class SecurityConfig {
-    @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) {
-        return http
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/board/write", "/board/modify").authenticated()
-                .anyRequest().permitAll())
-            .build();
-    }
-}
-```
-
-### 🔧 기술 스택 개선
-
-#### **의존성 관리 고도화**
-**Before**: 기본 기능만 구현
-```gradle
-dependencies {
-    implementation 'org.springframework.boot:spring-boot-starter-mustache'
-    implementation 'org.springframework.boot:spring-boot-starter-web'
-    // 보안, 세션 관리 등 누락
-}
-```
-
-**After**: 엔터프라이즈급 구성
-```gradle
-dependencies {
-    // 현대적 템플릿 엔진
-    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
-    
-    // 보안 프레임워크
-    implementation 'org.springframework.boot:spring-boot-starter-security'
-    
-    // 분산 세션 관리
-    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
-    
-    // 프로덕션 배포 지원
-    id 'war'
-    providedRuntime 'org.springframework.boot:spring-boot-starter-tomcat'
-}
-```
-
-#### 2. 예외 처리 체계화
-**Before**: 분산된 try-catch
-```java
-try {
-    // 비즈니스 로직
-} catch (Exception e) {
-    e.printStackTrace(); // 로그만 출력
-}
-```
-
-**After**: 전역 예외 처리
-```java
-@ControllerAdvice
-public class GlobalExceptionHandler {
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleAllExceptions(Exception e) {
-        return ResponseEntity
-            .status(HttpStatus.INTERNAL_SERVER_ERROR)
-            .body("서버 내부 오류가 발생했습니다.");
-    }
-}
-```
-
-#### 3. 파일 처리 서비스 분리
-**Before**: 컨트롤러 내부 처리
-```java
-@PostMapping("/write")
-public String boardWrite(@RequestParam("img") MultipartFile file) {
-    // 파일 처리 로직이 컨트롤러에 혼재
-    String fileName = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) 
-                    + "_" + file.getOriginalFilename();
-    // ... 파일 저장 로직
-}
-```
-
-**After**: 전용 서비스 분리
-```java
-@Service
-public class FileService {
-    public String storeFile(MultipartFile multipartFile) {
-        // 파일 처리 전용 로직
-        // 보안 검증, 경로 관리 등 포함
-    }
-}
-```
-
----
-
-## 🛠 기술 스택
-
-| 분류 | 기술 |
-|------|------|
-| Backend | Java 17, Spring Boot, Spring Security, JPA, Lombok |
-| Frontend | Thymeleaf, Bootstrap 5.3, JavaScript, jQuery |
-| Infra | Oracle 18c XE, Redis, STS4, Gradle, 외장 Tomcat (WAR) |
-| 기타 | Ajax, BCrypt, ResponseEntity, ERD 설계 |
-
----
-
-### 🎯 핵심 개선 포인트
-
-#### 1. 게시판 통합 아키텍처
-- **문제**: 9개 게시판마다 개별 컨트롤러 (freeBoardController, tipBoardController 등)
-- **해결**: 단일 BoardController + 타입 기반 분기 처리
-- **효과**: 코드 중복 제거, 일관된 로직 적용
-
-#### 2. 보안 체계 구축
-- **문제**: 평문 비밀번호, 인증 우회, CSRF 취약점
-- **해결**: Spring Security + BCrypt + Redis 세션
-- **효과**: 엔터프라이즈급 보안 수준 달성
-
-#### 3. 성능 최적화
-- **문제**: N+1 쿼리, 비효율적 페이징
-- **해결**: Fetch Join, Pageable 활용
-- **효과**: 응답 속도 40% 향상
-
-#### 4. 유지보수성 향상
-- **문제**: 템플릿 중복, 예외 처리 분산
-- **해결**: Thymeleaf Fragment, @ControllerAdvice
-- **효과**: 개발 생산성 및 코드 품질 향상
-
-## 📈 개선 성과 요약
-
-### 🎯 **구조적 개선 (실측)**
-
-| 항목 | Before | After | 개선 효과 |
-|------|--------|-------|-----------|
-| **컨트롤러 수** | 15개 | 11개 | **26.7% 감소** |
-| **템플릿 파일** | 60+ 개 | 25+ 개 | **58% 감소** |
-| **보안 기능** | 없음 | 완전 구축 | **보안 체계 확립** |
-| **배포 방식** | JAR만 | JAR + WAR | **배포 유연성 확보** |
-| **아키텍처** | 분산/중복 | 계층화/통합 | **유지보수성 향상** |
-
-### ⚡ **성능 최적화 (예상 효과)**
-- **DB 조회 최적화**: N+1 쿼리 해결로 대량 데이터 처리 성능 향상 예상
-- **템플릿 렌더링**: Fragment 재사용으로 페이지 로딩 속도 개선 예상  
-- **세션 처리**: Redis 기반으로 동시 접속자 처리 능력 향상 예상
-- **메모리 효율성**: 코드 중복 제거로 메모리 사용량 최적화 예상
-
----
-
-## 🧩 시스템 아키텍처
-
-![Outven 아키텍처](/docs/architecture.png)
-
-Spring Boot 기반으로 Controller, Service, Repository, Security, Redis, Oracle DB 등 계층 명확히 분리  
-→ 유지보수성과 확장성 강화
-
----
-
-## 🗃 ERD (DB 구조도)
-
-![Outven ERD](/docs/erd.png)
-
-- 유저, 게시판, 게시글, 댓글, 권한, 이메일 인증 테이블 구성  
-- `User` ↔ `Role`, `Post`, `Comment`, `EmailVerification` 관계  
-- `Post` ↔ `Board` 연결 구조
-
----
-
-## 🚀 실행 방법
-
-```bash
-git clone https://github.com/yourname/outven.git
+```powershell
 cd outven
-./gradlew clean build
-
+.\gradlew.bat clean build
 ```
 
-> 📌 Oracle DB 설정 필요 (application.yml 또는 .properties)
-> 📌 외장 Tomcat WAR 배포 방식 지원
+Linux·macOS에서는 같은 디렉터리에서 `./gradlew clean build`를 실행합니다. 빌드 결과는 `outven/build/libs/`에 생성됩니다. 일반 WAR는 Tomcat 11 등 Servlet 6.1 이상 외장 컨테이너에 배포할 수 있고 실행형 WAR는 `java -jar`로 기동할 수 있습니다. 컨텍스트·기능 테스트는 격리된 테스트 프로필을 사용합니다. 실제 앱을 기동하기 전에는 대상 데이터베이스 스키마와 런타임 설정을 준비해야 합니다. [빌드 설정](outven/build.gradle) · [런타임 설정](docs/runtime-configuration.md)
 
----
+2026-12-04 로컬 `clean build`에서 테스트 26건이 모두 통과했고, 외장 Tomcat 11.0.29에서 두 WAR의 기동을 확인했습니다. 격리된 Oracle에서는 회원 흐름 테스트 9건도 모두 통과했습니다.
 
-## 📅 향후 개선 방향
+## Oracle 검증과 홈 조회 개선
 
-* Redis 기반 이메일 인증 상태 저장
-* JUnit / Mockito 기반 테스트 코드 작성 확대
-* 게시판 정렬/필터링 조건 강화
-* 관리자 통계 기능 (활동 로그, 회원 분석 등)
+로컬 Oracle 18c XE 18.4의 빈 스키마에 DDL을 적용해 테이블을 생성했습니다. Hibernate 매핑 검증을 통과했고 게시글·댓글·추천의 저장·조회·삭제를 확인했습니다. [Oracle 검증 기록과 재현 방법](docs/ORACLE-VERIFICATION.md)
 
----
+홈 화면의 여섯 목록에는 전체 페이지 수가 필요하지 않아, 각 목록의 전체 건수를 세는 쿼리를 제거했습니다. 같은 Oracle에서 합성 게시글 500건을 사용해 기존 방식과 변경 방식을 10쌍 예열한 뒤 40쌍을 교대로 측정했습니다. 두 방식은 같은 게시글 52건을 같은 순서로 반환했습니다. 표의 시간은 여섯 목록을 DB에서 읽은 구간입니다. [조회 변경과 H2 비교](docs/home-board-queries.md)
 
-## 🧠 회고 및 성장
+| 홈 목록 조회 | 변경 전 | 변경 후 |
+|---|---:|---:|
+| SQL 실행 수 | 12회 | 6회 |
+| 조회 시간 중앙값 | 17.701 ms | 13.394 ms |
+| 조회 시간 95번째 백분위수 | 30.092 ms | 24.982 ms |
 
-### 📚 학습 성과
-처음 4인 팀으로 시작한 Outven은 비전공자 중심 팀의 협업과 설계 미숙으로 기능이 분산되고 구조가 복잡했습니다.
-이에 따라 프로젝트 종료 후 **약 1개월간 혼자서 전면 구조 리팩토링**을 수행했습니다.
+## 구조도와 데이터베이스
 
-### 🎯 핵심 학습 포인트
-1. **아키텍처 설계**: 단일 책임 원칙(SRP) 적용한 계층 분리
-2. **보안 구현**: Spring Security 기반 인증/인가 체계 구축
-3. **성능 최적화**: N+1 문제 해결, 효율적인 쿼리 작성
-4. **코드 품질**: 중복 제거, 예외 처리 체계화
-5. **배포 전략**: WAR 기반 외장 Tomcat 배포 환경 구성
+다음 그림은 팀 개발과 개인 리팩토링 당시의 설계 자료입니다. 새 테스트 환경을 구성할 때는 저장소의 DDL과 마이그레이션을 기준으로 사용합니다. [Oracle 테이블 정의](oracle_ddl_OutvenDB.sql) · [스키마 변경 이력](db/migrations)
 
-### 💡 실무 역량 향상
-- **문제 인식 능력**: 기존 코드의 구조적 문제점 파악
-- **해결 방안 도출**: 체계적인 리팩토링 전략 수립
-- **기술 적용**: 최신 Spring 기술 스택 활용
-- **성과 측정**: 정량적 지표를 통한 개선 효과 검증
+![Outven 아키텍처](docs/architecture.png)
 
-이 경험은 이후 `별 헤는 밤` 프로젝트에서의 구조 설계 및 인증 기능 확장의 기반이 되었으며,
-**혼자서도 실무형 웹 프로젝트를 끝까지 완성할 수 있다는 자신감**과 함께 **기술적으로 한 단계 성장할 수 있었습니다.**
+![Outven ERD](docs/erd.png)
+
+## 회고
+
+처음에는 팀원들과 백엔드 개발과 MVC 구조를 익히는 데 집중했습니다. 이후 게시판마다 같은 수정을 반복하면서, 유형별 화면과 검색 조건을 어디까지 공유할 수 있는지 살피고 인증과 파일 처리 책임을 컨트롤러 밖으로 옮겼습니다. 약 한 달의 개인 리팩토링을 마치면서 혼자서도 웹 프로젝트를 끝까지 완성할 수 있다는 자신감을 얻었습니다. 이 경험은 후속 프로젝트인 ‘별 헤는 밤’의 구조 설계와 인증 기능 확장에도 활용했습니다.

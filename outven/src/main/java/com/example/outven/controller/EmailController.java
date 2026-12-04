@@ -1,27 +1,30 @@
 package com.example.outven.controller;
 
 import com.example.outven.service.EmailService;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.mail.MailException;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/email")
 public class EmailController {
+    private final EmailService emails;
 
-    @Autowired
-    private EmailService emailService;
-
-    // 🔹 인증 코드 발송 요청
-    @GetMapping("/sendCode")
-    public String sendCode(@RequestParam String email) {
-        boolean sent = emailService.sendAuthCode(email);
-        return sent ? "success" : "fail";
+    public EmailController(EmailService emails) {
+        this.emails = emails;
     }
 
-    // 🔹 인증 코드 검증 요청
+    @PostMapping("/sendCode")
+    public String sendCode(@RequestParam String email, HttpSession session) {
+        try {
+            return emails.startSignup(session, email) ? "success" : "fail";
+        } catch (MailException unavailable) {
+            return "fail";
+        }
+    }
+
     @PostMapping("/verifyCode")
-    public String verifyCode(@RequestParam String email, @RequestParam String code) {
-        boolean result = emailService.verifyAuthCode(email, code);
-        return result ? "success" : "fail";
+    public String verifyCode(@RequestParam String email, @RequestParam String code, HttpSession session) {
+        return emails.verifySignup(session, email, code) ? "success" : "fail";
     }
 }
