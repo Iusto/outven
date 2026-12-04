@@ -30,7 +30,13 @@ cd outven
 
 Linux・macOS では同じディレクトリで `./gradlew clean build` を実行します。成果物は `outven/build/libs/` に出力されます。通常の WAR は Tomcat 11 など Servlet 6.1 以上の外部コンテナに配置でき、実行可能 WAR は `java -jar` で起動できます。コンテキストテスト・機能テストには専用のテストプロファイルを使います。実際に起動する前にデータベースのスキーマと実行環境の設定が必要です。[ビルド設定](outven/build.gradle) · [実行環境の設定](docs/runtime-configuration.md)
 
-2026-12-04 のローカル `clean build` では全 26 件のテストが通過し、外部 Tomcat 11.0.29 で両方の WAR の起動を確認しました。隔離した Oracle でも会員機能のテスト 9 件がすべて通過しました。
+Outven は現在運用していないポートフォリオ作品です。Spring Boot を 3.2.2 から 4.0.10 に更新しました。4.0.10 は、次の二つのセキュリティ勧告で 4.0 系の公開修正版に指定されています。[CVE-2026-59414](https://spring.io/security/cve-2026-59414/) · [CVE-2026-59411](https://spring.io/security/cve-2026-59411/)
+
+| 検証環境 | 確認した内容 |
+|---|---|
+| Java 17 · H2 | `clean build` で回帰テスト 26 件が通過しました。GitHub Actions でもプルリクエストとプッシュのたびに同じビルドで WAR を生成します。[ビルドワークフロー](.github/workflows/build.yml) |
+| 検証用の Oracle 18c XE | 会員機能 9 件、掲示板・一覧取得 5 件の計 14 件が通過しました。デフォルト → `demo` → `demo` の順に起動すると、投稿数は 0 → 10 → 10 件でした。[Oracle の検証記録](docs/ORACLE-VERIFICATION.md) |
+| 外部 Tomcat 11.0.29 · ローカル SMTP | 通常の WAR と実行可能 WAR の両方で会員登録とパスワード再設定を確認しました。Chrome では `/outven` から画像付きの投稿を作成し、ダウンロードした画像が元のファイルと一致することも確認しました。 |
 
 ## Oracle での検証とトップページの一覧取得
 
