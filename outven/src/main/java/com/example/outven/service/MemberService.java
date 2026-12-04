@@ -1,149 +1,113 @@
 package com.example.outven.service;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.stereotype.Service;
-
 import com.example.outven.dto.MemberDTO;
-import com.example.outven.dto.MemberUpdateDTO;
 import com.example.outven.entity.Member;
+import com.example.outven.entity.MemberIdClaim;
 import com.example.outven.repository.MemberRepository;
-
+import com.example.outven.repository.PasswordResetRepository;
+import com.example.outven.service.security.AccountAccessChanged;
+import jakarta.persistence.EntityManager;
+import java.nio.charset.StandardCharsets;
 import java.sql.Date;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MemberService {
+    private final MemberRepository members;
+    private final PasswordResetRepository resets;
+    private final PasswordEncoder passwords;
+    private final EntityManager em;
+    private final ApplicationEventPublisher events;
 
-	@Autowired
-	private MemberRepository memberRepository;
+    public MemberService(MemberRepository members, PasswordResetRepository resets,
+            PasswordEncoder passwords, EntityManager em, ApplicationEventPublisher events) {
+        this.members = members;
+        this.resets = resets;
+        this.passwords = passwords;
+        this.em = em;
+        this.events = events;
+    }
 
-	@Autowired
-	private BCryptPasswordEncoder passwordEncoder; // 🔐 추가
+    public String idsearch(String name, String email) {
+        return members.findByMembernameAndEmail(name, email).map(Member::getMemberId).orElse(null);
+    }
 
-	// 🔍 아이디 찾기
-	public String idsearch(String name, String email) {
-		return memberRepository.findByMembernameAndEmail(name, email).map(Member::getMemberId).orElse(null);
-	}
+    static boolean validNewPassword(String password) {
+        return password != null && password.length() >= 8 && password.getBytes(StandardCharsets.UTF_8).length <= 72;
+    }
 
-	// 🔒 비밀번호 찾기 인증
-	public boolean pwsearch(String id, String email) {
-		return memberRepository.findByMemberIdAndEmail(id, email).isPresent();
-	}
+    @Transactional
+    public boolean memberModify(String id, String currentPassword, String newPassword, String name,
+            String email, String phone, String address) {
+        Member member = members.findForAccountChange(id).orElse(null);
+        if (member == null || !passwords.matches(currentPassword, member.getPassword())
+                || !EmailService.validAddress(email) || name.isBlank()
+                || (!email.equals(member.getEmail()) && members.existsByEmail(email))) return false;
+        if (!newPassword.isEmpty()) {
+            if (!validNewPassword(newPassword)) return false;
+            member.setPassword(passwords.encode(newPassword));
+        }
+        member.setEmail(email);
+        member.setPhone(phone);
+        member.setAddress(address);
+        member.setMembername(name);
+        resets.deleteById(id);
+        events.publishEvent(new AccountAccessChanged(id));
+        return true;
+    }
 
-	// 🔑 비밀번호 재설정
-	public boolean pwReset(String id, String password) {
-		return memberRepository.findById(id).map(member -> {
-			member.setPassword(passwordEncoder.encode(password)); // 🔐 암호화 적용
-			memberRepository.save(member);
-			return true;
-		}).orElse(false);
-	}
+    @Transactional
+    public boolean joinMember(MemberDTO dto) {
+        if (!validNewPassword(dto.getPassword()) || dto.getMemberId() == null
+                || !dto.getMemberId().matches("[A-Za-z0-9]{4,64}") || checkId(dto.getMemberId())
+                || !EmailService.validAddress(dto.getEmail()) || members.existsByEmail(dto.getEmail())) return false;
+        Member member = new Member();
+        member.setMemberId(dto.getMemberId());
+        member.setPassword(passwords.encode(dto.getPassword()));
+        member.setMembername(dto.getMemberName());
+        member.setNickName(dto.getNickName());
+        member.setEmail(dto.getEmail());
+        member.setPhone(dto.getPhone());
+        member.setAddress(dto.getAddress());
+        member.setGender(dto.getGender());
+        member.setUserRole("user");
+        member.setJointime(Date.valueOf(LocalDate.now()));
+        LocalDate birth = dto.getBirthDate();
+        if (birth == null) birth = LocalDate.of(dto.getYear(), dto.getMonth(), dto.getDay());
+        member.setBirth(birth.toString());
+        member.setMember_level("1");
+        member.setMember_exp("0");
+        // Both inserts commit together. The unique author ID claim survives account deletion.
+        em.persist(new MemberIdClaim(AccountDigest.hex(dto.getMemberId())));
+        em.persist(member);
+        em.flush();
+        return true;
+    }
 
-	// ✏️ 회원정보 수정
-	public boolean memberModify(String id, Member updated) {
-		return memberRepository.findById(id).map(member -> {
-			member.setPassword(passwordEncoder.encode(updated.getPassword())); // 🔐 암호화 적용
-			member.setEmail(updated.getEmail());
-			member.setPhone(updated.getPhone());
-			member.setAddress(updated.getAddress());
-			member.setMembername(updated.getMembername());
-			memberRepository.save(member);
-			return true;
-		}).orElse(false);
-	}
+    public boolean checkEmail(String email) { return members.existsByEmail(email); }
+    public boolean checkId(String id) {
+        return members.existsById(id) || em.find(MemberIdClaim.class, AccountDigest.hex(id)) != null;
+    }
+    public boolean checkNick(String nick) { return members.existsByNickName(nick); }
 
-	// 🧾 회원가입
-	public boolean joinMember(MemberDTO dto) {
-		try {
-			Member member = new Member();
+    @Transactional
+    public boolean memberLeave(String id, String password) {
+        Member member = members.findForAccountChange(id).orElse(null);
+        if (member == null || !passwords.matches(password, member.getPassword())) return false;
+        String digest = AccountDigest.hex(id);
+        if (em.find(MemberIdClaim.class, digest) == null) em.persist(new MemberIdClaim(digest));
+        resets.deleteById(id);
+        members.delete(member);
+        events.publishEvent(new AccountAccessChanged(id));
+        return true;
+    }
 
-			member.setMemberId(dto.getMemberId());
-			member.setPassword(passwordEncoder.encode(dto.getPassword())); // 🔐 암호화 적용
-			member.setMembername(dto.getMemberName());
-			member.setNickName(dto.getNickName());
-			member.setEmail(dto.getEmail());
-			member.setPhone(dto.getPhone());
-			member.setAddress(dto.getAddress());
-			member.setGender(dto.getGender());
-
-			member.setUserRole(dto.getUserRole());
-			member.setJointime(Date.valueOf(dto.getJoinDate() != null ? dto.getJoinDate() : LocalDate.now()));
-			member.setBirth(dto.getBirthDate().toString());
-			member.setMember_level(String.valueOf(dto.getLevel()));
-			member.setMember_exp(String.valueOf(dto.getExp()));
-
-			memberRepository.save(member);
-			return true;
-
-		} catch (Exception e) {
-			e.printStackTrace();
-			return false;
-		}
-	}
-
-	// 로그인
-	public Object[] login(String id, String pw) {
-	    return memberRepository.findByMemberId(id)
-	        .filter(member -> !member.isBlacklist()) // 🔒 블랙리스트 여부 확인
-	        .filter(member -> passwordEncoder.matches(pw, member.getPassword()))
-	        .map(member -> new Object[] { member, false })
-	        .orElse(null);
-	}
-
-	// ✅ 중복 체크
-	public boolean checkEmail(String email) {
-		return memberRepository.existsByEmail(email);
-	}
-
-	public boolean checkId(String id) {
-		return memberRepository.existsByMemberId(id);
-	}
-
-	public boolean checkNick(String nick) {
-		return memberRepository.existsByNickName(nick);
-	}
-
-	// ❌ 회원 탈퇴
-	public boolean memberLeave(String id, String password) {
-		return memberRepository.findByMemberId(id).map(member -> {
-			if (passwordEncoder.matches(password, member.getPassword())) {
-				memberRepository.delete(member);
-				return true;
-			}
-			return false;
-		}).orElse(false);
-	}
-
-	// 🔎 블랙리스트 여부
-	public boolean blacklistSearch(String id) {
-		return memberRepository.findById(id).map(Member::isBlacklist).orElse(false);
-	}
-
-	public void bulkUpdateMembers(List<MemberUpdateDTO> updateList) {
-		for (MemberUpdateDTO dto : updateList) {
-			memberRepository.updateMemberInfo(dto.getMemberId(), dto.getLevel(), String.valueOf(dto.getExp()));
-		}
-	}
-	
-	public String loginStatus(String id, String pw) {
-	    Optional<Member> optional = memberRepository.findByMemberId(id);
-	    if (optional.isEmpty()) return "ID_NOT_FOUND";
-
-	    Member member = optional.get();
-	    if (member.isBlacklist()) return "BLACKLIST";
-
-	    if (!passwordEncoder.matches(pw, member.getPassword())) return "WRONG_PASSWORD";
-
-	    return "SUCCESS";
-	}
-	
-	public Member findMemberOrThrow(String id) {
-	    return memberRepository.findByMemberId(id)
-	            .orElseThrow(() -> new UsernameNotFoundException("존재하지 않는 회원입니다: " + id));
-	}
-
+    public Member findMemberOrThrow(String id) {
+        return members.findById(id).orElseThrow(() -> new UsernameNotFoundException("존재하지 않는 회원입니다."));
+    }
 }

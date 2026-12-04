@@ -4,18 +4,17 @@
   <meta charset="UTF-8" />
   <title>관리자 계정 관리</title>
   <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}" />
-  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script th:src="@{/lib/jquery-3.7.1.min.js}"></script>
+  <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+  <meta name="_csrf" th:content="${_csrf.token}">
+  <meta name="_csrf_header" th:content="${_csrf.headerName}">
 </head>
 <body class="bg-light d-flex flex-column min-vh-100">
-<header th:replace="layouts/header :: header"></header>
-<nav th:replace="layouts/nav :: nav"></nav>
+<header th:replace="~{layouts/header :: header}"></header>
+<nav th:replace="~{layouts/nav :: nav}"></nav>
 
 <main class="container my-5 flex-grow-1">
-  <div th:if="${member?.userRole != 'admin'}" class="alert alert-danger text-center">
-    관리자 권한이 필요합니다.
-  </div>
-
-  <div th:if="${member?.userRole == 'admin'}">
+  <div>
     <h2 class="mb-4">👑 관리자 계정 관리</h2>
 
     <!-- 탭 메뉴 -->
@@ -54,23 +53,44 @@
               <td th:text="${m.nickName}">닉네임</td>
               <td>
                 <input type="number" class="form-control level-input"
-                       th:value="${m.memberLevel}" th:data-original="${m.memberLevel}"
+                       th:value="${m.member_level}" th:data-original="${m.member_level}"
                        th:data-id="${m.memberId}" />
               </td>
               <td>
                 <input type="number" class="form-control exp-input"
-                       th:value="${m.memberExp}" th:data-original="${m.memberExp}"
+                       th:value="${m.member_exp}" th:data-original="${m.member_exp}"
                        th:data-id="${m.memberId}" />
               </td>
             </tr>
           </tbody>
         </table>
-        <button id="saveMemberChangesBtn" class="btn btn-primary">변경사항 저장</button>
+        <button id="saveMemberChangesBtn" th:data-url="@{/admin/updateMembers}" class="btn btn-primary">변경사항 저장</button>
       </div>
 
-      <!-- 👉 향후 다른 탭도 여기에 -->
-      <div class="tab-pane fade" id="role" role="tabpanel">관리자 임명/해제 기능 예정</div>
-      <div class="tab-pane fade" id="blacklist" role="tabpanel">블랙리스트 등록/해제 기능 예정</div>
+      <div class="tab-pane fade" id="role" role="tabpanel">
+        <form th:each="m : ${memberList}" method="post" th:action="@{/admin/update-role}" class="d-flex gap-2 mb-2">
+          <input type="hidden" name="memberId" th:value="${m.memberId}">
+          <label><span th:text="${m.memberId}"></span>
+            <select name="role">
+              <option value="user" th:selected="${#strings.equalsIgnoreCase(m.userRole, 'user')}">일반 회원</option>
+              <option value="admin" th:selected="${#strings.equalsIgnoreCase(m.userRole, 'admin')}">관리자</option>
+            </select>
+          </label>
+          <button class="btn btn-sm btn-primary">권한 저장</button>
+        </form>
+      </div>
+      <div class="tab-pane fade" id="blacklist" role="tabpanel">
+        <form th:each="m : ${memberList}" method="post" th:action="@{/admin/update-blacklist}" class="d-flex gap-2 mb-2">
+          <input type="hidden" name="memberId" th:value="${m.memberId}">
+          <label><span th:text="${m.memberId}"></span>
+            <select name="blacklist">
+              <option value="false" th:selected="${!m.blacklist}">정상</option>
+              <option value="true" th:selected="${m.blacklist}">이용 정지</option>
+            </select>
+          </label>
+          <button class="btn btn-sm btn-primary">상태 저장</button>
+        </form>
+      </div>
     </div>
   </div>
 </main>
@@ -78,26 +98,18 @@
 <script>
   $(function () {
     $(".level-input, .exp-input").on("input", function () {
-      const $input = $(this);
-      const memberId = $input.data("id");
-
-      const $level = $(`.level-input[data-id='${memberId}']`);
-      const $exp = $(`.exp-input[data-id='${memberId}']`);
-
-      const isChanged = $level.val() !== $level.data("original").toString() ||
-                        $exp.val() !== $exp.data("original").toString();
-
-      $(`.update-check[data-id='${memberId}']`).prop("checked", isChanged);
+      const row = this.closest('tr');
+      const changed = [...row.querySelectorAll('input[type=number]')].some(input => input.value !== input.defaultValue);
+      row.querySelector('.update-check').checked = changed;
     });
 
     $("#saveMemberChangesBtn").click(function () {
       const updates = [];
 
       $(".update-check:checked").each(function () {
-        const id = $(this).data("id");
-        const level = $(`.level-input[data-id='${id}']`).val();
-        const exp = $(`.exp-input[data-id='${id}']`).val();
-        updates.push({ memberId: id, level: level, exp: exp });
+        const row = this.closest('tr');
+        updates.push({ memberId: this.dataset.id, level: Number(row.querySelector('.level-input').value),
+                       exp: Number(row.querySelector('.exp-input').value) });
       });
 
       if (updates.length === 0) {
@@ -106,7 +118,9 @@
       }
 
       $.ajax({
-        url: "/admin/updateMembers",
+        url: this.dataset.url,
+        headers: { [document.querySelector('meta[name="_csrf_header"]').content]:
+                      document.querySelector('meta[name="_csrf"]').content },
         type: "POST",
         contentType: "application/json",
         data: JSON.stringify(updates),

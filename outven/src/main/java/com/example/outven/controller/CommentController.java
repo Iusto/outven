@@ -1,15 +1,18 @@
 package com.example.outven.controller;
 
 import com.example.outven.entity.Board_comment;
-import com.example.outven.entity.Member;
+import com.example.outven.service.security.MemberPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.AccessDeniedException;
 import com.example.outven.service.BoardService;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 
 import java.time.LocalDateTime;
 
+import java.security.Principal;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.bind.annotation.*;
 
 @Controller
@@ -21,17 +24,10 @@ public class CommentController {
     @PostMapping("/board/commentWrite")
     public String commentWrite(@RequestParam int board_num,
                                @RequestParam String comment_content,
-                               @RequestParam(required = false) String category,
-                               @RequestParam(required = false, defaultValue = "0") int page,
+                               @RequestParam(defaultValue = "0") int page,
                                @RequestParam(required = false) Integer parent_comment_num,
-                               HttpServletRequest request) {
-        HttpSession session = request.getSession();
-        Member member = (Member) session.getAttribute("member");
-
-        if (member == null) {
-            return "redirect:/loginForm"; // 비로그인 시 로그인 페이지로
-        }
-
+                               @AuthenticationPrincipal MemberPrincipal member, RedirectAttributes redirect) {
+        String boardCategory = boardService.boardView(board_num).getBoardCategory();
         Board_comment comment = new Board_comment();
         
         if (parent_comment_num != null) {
@@ -44,37 +40,43 @@ public class CommentController {
         comment.setNick_name(member.getNickName());
         comment.setCommentLogtime(LocalDateTime.now());
 
-        boardService.saveComment(comment);
+        if (!boardService.saveComment(comment)) throw new IllegalStateException("댓글을 저장하지 못했습니다.");
 
-        return "redirect:/board/view?board_num=" + board_num + "&category=" + category + "&page=" + page;
+        return redirectToBoard(board_num, boardCategory, page, redirect);
     }
     
-    @GetMapping("/board/commentDelete")
+    @PostMapping("/board/commentDelete")
     public String commentDelete(@RequestParam int comment_num,
                                 @RequestParam int board_num,
                                 @RequestParam String category,
                                 @RequestParam(defaultValue = "0") int page,
-                                HttpServletRequest request) {
-
-        HttpSession session = request.getSession();
-        Member member = (Member) session.getAttribute("member");
-
-        if (member == null || !boardService.isCommentAuthor(comment_num, member.getMemberId())) {
-            return "redirect:/error/unauthorized"; // 권한 없음 페이지 또는 메시지 처리
+                                @AuthenticationPrincipal MemberPrincipal member, RedirectAttributes redirect) {
+        if (!boardService.isCommentAuthor(comment_num, member.getMemberId())) {
+            throw new AccessDeniedException("본인의 댓글만 삭제할 수 있습니다.");
         }
-
-        boardService.deleteComment(comment_num);
-        return "redirect:/board/view?board_num=" + board_num + "&category=" + category + "&page=" + page;
+        if (!boardService.deleteComment(comment_num)) throw new IllegalStateException("댓글을 삭제하지 못했습니다.");
+        return redirectToBoard(board_num, category, page, redirect);
     }
 
-    @GetMapping("/board/commentRecommend")
+    private String redirectToBoard(int boardNum, String category, int page, RedirectAttributes redirect) {
+        redirect.addAttribute("board_num", boardNum);
+        redirect.addAttribute("category", category);
+        redirect.addAttribute("page", page);
+        return "redirect:/board/view";
+    }
+
+    @PostMapping("/board/commentRecommend")
     public String recommendComment(@RequestParam int comment_num,
-                                   @RequestParam String member_id,
                                    @RequestParam int board_num,
                                    @RequestParam String category,
-                                   @RequestParam(defaultValue = "0") int page) {
-        boardService.recommendComment(comment_num, member_id);
-        return "redirect:/board/view?board_num=" + board_num + "&category=" + category + "&page=" + page;
+                                   @RequestParam(defaultValue = "0") int page,
+                                   Principal principal,
+                                   RedirectAttributes redirect) {
+        boolean added = boardService.recommendComment(comment_num, principal.getName());
+        if (!added) {
+            redirect.addFlashAttribute("recommendMessage", "추천이 추가되지 않았습니다.");
+        }
+        return redirectToBoard(board_num, category, page, redirect);
     }
 
 }

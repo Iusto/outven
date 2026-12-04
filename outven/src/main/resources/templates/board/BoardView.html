@@ -8,7 +8,7 @@
 	href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css"
 	rel="stylesheet" />
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script th:src="@{/lib/jquery-3.7.1.min.js}"></script>
 </head>
 <body class="d-flex flex-column min-vh-100">
 
@@ -20,15 +20,16 @@
 		<!-- 게시글 상단 -->
 		<div class="d-flex justify-content-between align-items-center mb-3">
 			<a class="btn btn-outline-secondary"
-				th:href="@{/board(category=${category}, page=${page}, detail_category=${detail_category})}">←
+				th:href="@{/board/{type}(type=${boardType},page=${page})}">←
 				목록으로</a>
 
 			<div th:if="${isMemId}" class="d-flex gap-2">
-				<a class="btn btn-outline-danger"
-					th:href="@{/board/delete(boardNum=${boardNum}, category=${category})}"
-					onclick="return confirm('정말 삭제하시겠습니까?')">삭제</a> <a
-					class="btn btn-outline-primary"
-					th:href="@{/board/modifyForm(boardNum=${boardNum}, category=${category})}">수정</a>
+                <form method="post" th:action="@{/board/delete}" onsubmit="return confirm('정말 삭제하시겠습니까?')">
+                    <input type="hidden" name="board_num" th:value="${board.boardNum}">
+                    <button class="btn btn-outline-danger">삭제</button>
+                </form>
+                <a class="btn btn-outline-primary"
+                   th:href="@{/board/modifyForm(board_num=${board.boardNum})}">수정</a>
 			</div>
 		</div>
 
@@ -54,7 +55,7 @@
 
 		<!-- 본문 -->
 		<div class="mb-5">
-			<p th:utext="${board.boardContent}"></p>
+			<p th:text="${board.boardContent}" style="white-space: pre-wrap"></p>
 		</div>
 
 		<!-- 추천 / 신고 -->
@@ -66,6 +67,7 @@
 		<!-- 댓글 목록 -->
 		<div>
 			<h4>댓글</h4>
+			<p th:if="${recommendMessage}" th:text="${recommendMessage}" role="status"></p>
 			<div th:if="${listExist}">
 				<div class="list-group mb-4">
 					<div class="list-group-item" th:each="comment : ${commentList}"
@@ -78,24 +80,35 @@
 									class="bi bi-star-fill"></i> 인기 댓글
 								</span>
 							</div>
-							<span class="text-muted" th:text="${comment.comment_logtime}">시간</span>
+							<span class="text-muted" th:text="${comment.commentLogtime}">시간</span>
 						</div>
 						<p th:text="${comment.comment_content}" class="mb-1"></p>
 						<div class="d-flex gap-2">
-							<button class="btn btn-sm btn-outline-danger delCom"
-								th:data-num="${comment.comment_num}">삭제</button>
-							<button class="btn btn-sm btn-outline-secondary replyBtn"
+							<form method="post" th:if="${currentMember != null and currentMember.memberId == comment.member_id}"
+                                  th:action="@{/board/commentDelete}" onsubmit="return confirm('댓글을 삭제하시겠습니까?')">
+                                <input type="hidden" name="comment_num" th:value="${comment.comment_num}">
+                                <input type="hidden" name="board_num" th:value="${board.boardNum}">
+                                <input type="hidden" name="category" th:value="${category}">
+                                <input type="hidden" name="page" th:value="${page}">
+                                <button class="btn btn-sm btn-outline-danger">삭제</button>
+                            </form>
+                            <button th:if="${currentMember != null}" class="btn btn-sm btn-outline-secondary replyBtn"
 								th:data-num="${comment.comment_num}">답글</button>
-							<button class="btn btn-sm btn-outline-success recommendBtn"
-								th:data-num="${comment.comment_num}">추천</button>
+							<form th:if="${currentMember != null}" method="post" th:action="@{/board/commentRecommend}">
+                                <input type="hidden" name="comment_num" th:value="${comment.comment_num}" />
+                                <input type="hidden" name="board_num" th:value="${board.boardNum}" />
+                                <input type="hidden" name="category" th:value="${category}" />
+                                <input type="hidden" name="page" th:value="${page}" />
+                                <button class="btn btn-sm btn-outline-success">추천</button>
+                            </form>
 							<span>추천수: <span th:text="${comment.recommend}">0</span></span>
 						</div>
 
 						<!-- 대댓글 입력 -->
-						<form method="post" th:action="@{/board/commentWrite}"
+						<form th:if="${currentMember != null}" method="post" th:action="@{/board/commentWrite}"
 							class="replyForm d-none mt-2"
 							th:id="'replyForm_' + ${comment.comment_num}">
-							<input type="hidden" name="boardNum"
+							<input type="hidden" name="board_num"
 								th:value="${board.boardNum}" /> <input type="hidden"
 								name="parent_comment_num" th:value="${comment.comment_num}" />
 							<input type="hidden" name="category" th:value="${category}" />
@@ -110,14 +123,14 @@
 				<div class="text-center my-4">
 					<span th:if="${!commentPageInfo.first}"> <a
 						class="btn btn-sm btn-outline-primary"
-						th:href="@{/board/view(boardNum=${board.boardNum}, page=${page}, category=${category}, comPg=${commentPageInfo.prevPage})}">이전</a>
+						th:href="@{/board/view(board_num=${board.boardNum}, page=${page}, category=${category}, comPg=${commentPageInfo.prevPage})}">이전</a>
 					</span> <span th:each="i : ${commentPageInfo.pageNumbers}"> <a
-						th:href="@{/board/view(boardNum=${board.boardNum}, page=${page}, category=${category}, comPg=${i})}"
+						th:href="@{/board/view(board_num=${board.boardNum}, page=${page}, category=${category}, comPg=${i})}"
 						th:classappend="${i == commentPageInfo.currentPage} ? 'btn btn-sm btn-primary mx-1' : 'btn btn-sm btn-outline-secondary mx-1'"
 						th:text="${i}">1</a>
 					</span> <span th:if="${!commentPageInfo.last}"> <a
 						class="btn btn-sm btn-outline-primary"
-						th:href="@{/board/view(boardNum=${board.boardNum}, page=${page}, category=${category}, comPg=${commentPageInfo.nextPage})}">다음</a>
+						th:href="@{/board/view(board_num=${board.boardNum}, page=${page}, category=${category}, comPg=${commentPageInfo.nextPage})}">다음</a>
 					</span>
 				</div>
 			</div>
@@ -126,8 +139,8 @@
 		</div>
 
 		<!-- 댓글 작성 -->
-		<form method="post" th:action="@{/board/commentWrite}" class="mt-4">
-			<input type="hidden" name="boardNum" th:value="${board.boardNum}" />
+		<form th:if="${currentMember != null}" method="post" th:action="@{/board/commentWrite}" class="mt-4">
+			<input type="hidden" name="board_num" th:value="${board.boardNum}" />
 			<input type="hidden" name="category" th:value="${category}" />
 			<div class="mb-3">
 				<textarea name="comment_content" class="form-control" rows="3"
@@ -136,7 +149,7 @@
 			<button id="write" class="btn btn-primary">댓글 등록</button>
 		</form>
 
-		<input type="hidden" id="hiddenData" th:data-id="${member?.memberId}"
+		<input type="hidden" id="hiddenData" th:data-id="${currentMember?.memberId}"
 			th:data-bnum="${board.boardNum}" />
 
 	</main>
@@ -145,6 +158,8 @@
 
 	<script th:inline="javascript">
   $(function () {
+    const csrfHeader = [[${_csrf.headerName}]];
+    $.ajaxSetup({ headers: { [csrfHeader]: [[${_csrf.token}]] } });
     const boardNum = $('#hiddenData').data('bnum');
     const member_id = $('#hiddenData').data('id');
     const category = [[${category}]];
@@ -183,27 +198,6 @@
       $('#replyForm_' + num).toggleClass('d-none');
     });
 
-    $('.recommendBtn').click(function () {
-      const comment_num = $(this).data('num');
-      if (!member_id) {
-        alert('로그인이 필요합니다.');
-        return;
-      }
-      $.post('/checkCommentRecommend', { comment_num, member_id }, function (data) {
-        if (data === true) {
-          alert('이미 추천한 댓글입니다.');
-        } else {
-          location.href = `/board/commentRecommend?comment_num=${comment_num}&member_id=${member_id}&boardNum=${boardNum}&category=${category}&page=${page}`;
-        }
-      });
-    });
-
-    $('.delCom').click(function () {
-      const comment_num = $(this).data('num');
-      if (confirm('댓글을 삭제하시겠습니까?')) {
-        location.href = `/commentDelete?comment_num=${comment_num}&boardNum=${boardNum}&category=${category}&page=${page}`;
-      }
-    });
   });
 </script>
 

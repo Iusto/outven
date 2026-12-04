@@ -1,5 +1,7 @@
 package com.example.outven.service;
 
+import static com.example.outven.entity.BoardCategories.storedNames;
+
 import java.time.Duration;
 import java.util.List;
 
@@ -74,7 +76,7 @@ public class BoardService {
 
     // ✅ 카테고리별 게시글 목록 조회 (페이징 적용)
     public Page<Board> getBoardListByCategory(String boardCategory, Pageable pageable) {
-        return boardRepository.findByBoardCategory(boardCategory, pageable);
+        return boardRepository.findByBoardCategoryIn(storedNames(boardCategory), pageable);
     }
 
     // ✅ 특정 게시글 상세 조회 (board_num 기준)
@@ -95,17 +97,17 @@ public class BoardService {
 
     // ✅ 특정 카테고리의 전체 게시글 수 반환
     public long getBoardCount(String boardCategory) {
-        return boardRepository.countByBoardCategory(boardCategory);
+        return boardRepository.countByBoardCategoryIn(storedNames(boardCategory));
     }
 
     // ✅ 카테고리 + 상세카테고리 기준 게시글 수 반환
     public long getDetailCount(String boardCategory, String detailCategory) {
-        return boardRepository.countByBoardCategoryAndDetailCategory(boardCategory, detailCategory);
+        return boardRepository.countByBoardCategoryInAndDetailCategory(storedNames(boardCategory), detailCategory);
     }
 
     // ✅ 카테고리 + 상세카테고리 기준 게시글 목록 조회
     public Page<Board> getBoardsByCategoryAndDetail(String boardCategory, String detailCategory, Pageable pageable) {
-        return boardRepository.findByBoardCategoryAndDetailCategory(boardCategory, detailCategory, pageable);
+        return boardRepository.findByBoardCategoryInAndDetailCategory(storedNames(boardCategory), detailCategory, pageable);
     }
 
     // ✅ 게시글 삭제 (board_num 기준)
@@ -133,29 +135,37 @@ public class BoardService {
         return getBoardsByRecommendGreaterThanEqual(recommendThreshold, pageable);
     }
 
+    public List<Board> getHomeRecommendations(int threshold, Pageable pageable) {
+        return boardRepository.findHomeByBoardRecommendGreaterThanEqual(threshold, pageable);
+    }
+
+    public List<Board> getHomeCategory(String category, Pageable pageable) {
+        return boardRepository.findHomeByBoardCategoryIn(storedNames(category), pageable);
+    }
+
     // 🔍 제목 검색 (카테고리 조건 포함)
     public Page<Board> searchByTitleAndCategory(String keyword, String category, Pageable pageable) {
-        return boardRepository.findByBoardContentContainingAndBoardCategory(keyword, category, pageable);
+        return boardRepository.findByBoardTitleContainingAndBoardCategoryIn(keyword, storedNames(category), pageable);
     }
 
     // 🔍 내용 검색 (카테고리 조건 포함)
     public Page<Board> searchByContentAndCategory(String keyword, String category, Pageable pageable) {
-        return boardRepository.findByBoardContentContainingAndBoardCategory(keyword, category, pageable);
+        return boardRepository.findByBoardContentContainingAndBoardCategoryIn(keyword, storedNames(category), pageable);
     }
 
     // 🔍 닉네임 검색 (카테고리 조건 포함)
     public Page<Board> searchByNickNameAndCategory(String keyword, String category, Pageable pageable) {
-        return boardRepository.findByNickNameContainingAndBoardCategory(keyword, category, pageable);
+        return boardRepository.findByNickNameContainingAndBoardCategoryIn(keyword, storedNames(category), pageable);
     }
 
     // 🔍 작성자 ID 검색 (카테고리 조건 포함)
     public Page<Board> searchByMemberIdAndCategory(String keyword, String category, Pageable pageable) {
-        return boardRepository.findByMemberIdContainingAndBoardCategory(keyword, category, pageable);
+        return boardRepository.findByMemberIdContainingAndBoardCategoryIn(keyword, storedNames(category), pageable);
     }
 
     // 🔍 제목 또는 내용 검색 (카테고리 조건 포함)
-    public Page<Board> searchByTitleOrContentAndCategory(String title, String content, String category, Pageable pageable) {
-        return boardRepository.findByBoardTitleContainingOrBoardContentContainingAndBoardCategory(title, content, category, pageable);
+    public Page<Board> searchByTitleOrContentAndCategory(String keyword, String category, Pageable pageable) {
+        return boardRepository.searchTitleOrContent(storedNames(category), keyword, pageable);
     }
     
     // ✅ 제목 기준 통합 검색 (전체 게시판 대상)
@@ -185,14 +195,13 @@ public class BoardService {
     }
     
     // ✅ 댓글 삭제
-    public boolean deleteComment(int comment_num) {
-        try {
-            boardCommentRepository.deleteById(comment_num);
-            return true;
-        } catch (Exception e) {
-            e.printStackTrace();
-            return false;
-        }
+    @Transactional
+    public boolean deleteComment(int commentNum) {
+        Board_comment comment = boardCommentRepository.findForUpdate(commentNum).orElse(null);
+        if (comment == null) return false;
+        commentRecommendRepository.deleteForComment(commentNum);
+        boardCommentRepository.delete(comment);
+        return true;
     }
     
     public void saveReplyComment(Board_comment reply) {
@@ -210,22 +219,12 @@ public class BoardService {
 
     @Transactional
     public boolean recommendComment(int commentNum, String memberId) {
-        if (commentRecommendRepository.existsByCommentNumAndMemberId(commentNum, memberId)) {
+        Board_comment comment = boardCommentRepository.findForUpdate(commentNum).orElse(null);
+        if (comment == null || commentRecommendRepository.existsByCommentNumAndMemberId(commentNum, memberId)) {
             return false;
         }
-
-        // 추천 처리
-        Board_comment comment = boardCommentRepository.findById(commentNum).orElse(null);
-        if (comment == null) return false;
-
-        boardCommentRepository.incrementRecommend(commentNum);
-
-        // 추천 기록 저장
-        CommentRecommend recommend = new CommentRecommend();
-        recommend.setCommentNum(commentNum);
-        recommend.setMemberId(memberId);
-        commentRecommendRepository.save(recommend);
-
+        commentRecommendRepository.save(new CommentRecommend(commentNum, memberId));
+        comment.setRecommend(comment.getRecommend() + 1);
         return true;
     }
     

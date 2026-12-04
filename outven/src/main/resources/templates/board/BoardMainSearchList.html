@@ -42,7 +42,7 @@
 				<tr th:each="post : ${page.content}">
 					<td th:text="${post.boardNum}">1</td>
 					<td class="text-start"><a
-						th:href="@{/board/boardMainSearchView(board_num=${post.boardNum}, pg=${pageInfo.currentPage})}">
+						th:href="@{/board/boardMainSearchView(board_num=${post.boardNum}, pg=${pageInfo.currentPage}, keyword=${keyword})}">
 							<span th:if="${post.detailCategory != null}">[<span
 								th:text="${post.detailCategory}">카테고리</span>]
 						</span> <span th:text="${post.boardTitle}">제목</span>

@@ -64,7 +64,7 @@
           </h3>
           <ul class="list-group">
             <li class="list-group-item" th:each="post : ${recommend_board}">
-              <a th:href="@{/board/view(boardNum=${post.boardNum}, page=${pageInfo.currentPage}, category=${post.boardCategory})}"
+              <a th:href="@{/board/view(board_num=${post.boardNum}, category=${post.boardCategory})}"
                  th:text="${post.boardTitle}">제목</a>
             </li>
           </ul>
@@ -79,10 +79,10 @@
           <div class="row" th:each="img : ${art_board}">
             <div class="col-6 col-md-3 mb-3">
               <div class="card h-100">
-                <img th:src="@{'/storage/' + ${img.board_img}}" class="card-img-top" alt="이미지">
+                <img th:if="${!#strings.isEmpty(img.boardImg)}" th:src="@{/storage/{file}(file=${img.boardImg})}" class="card-img-top" alt="이미지">
                 <div class="card-body">
-                  <h6 class="card-title" th:text="${img.board_title}">제목</h6>
-                  <p class="card-text text-muted" th:text="${img.nick_name}">작성자</p>
+                  <h6 class="card-title"><a th:href="@{/board/view(board_num=${img.boardNum})}" th:text="${img.boardTitle}">제목</a></h6>
+                  <p class="card-text text-muted" th:text="${img.nickName}">작성자</p>
                 </div>
               </div>
             </div>
@@ -99,7 +99,7 @@
             </h4>
             <ul class="list-group mb-4">
               <li class="list-group-item" th:each="post : ${patch_board}">
-                <a th:href="@{/board/patchBoardView(board_num=${post.boardNum}, pg=1, detail_category=${post.detailCategory})}"
+                <a th:href="@{/board/view(board_num=${post.boardNum}, category=${post.boardCategory})}"
                    th:text="${post.boardTitle}"></a>
               </li>
             </ul>
@@ -113,7 +113,7 @@
             </h4>
             <ul class="list-group mb-4">
               <li class="list-group-item" th:each="post : ${tip_board}">
-                <a th:href="@{/board/tipBoardView(board_num=${post.boardNum}, pg=1, detail_category=${post.detailCategory})}"
+                <a th:href="@{/board/view(board_num=${post.boardNum}, category=${post.boardCategory})}"
                    th:text="${post.boardTitle}"></a>
               </li>
             </ul>
@@ -127,7 +127,7 @@
             </h4>
             <ul class="list-group mb-4">
               <li class="list-group-item" th:each="post : ${position_board}">
-                <a th:href="@{/board/positionBoardView(board_num=${post.boardNum}, pg=1, detail_category=${post.detailCategory})}"
+                <a th:href="@{/board/view(board_num=${post.boardNum}, category=${post.boardCategory})}"
                    th:text="${post.boardTitle}"></a>
               </li>
             </ul>
@@ -141,7 +141,7 @@
             </h4>
             <ul class="list-group mb-4">
               <li class="list-group-item" th:each="post : ${acc_board}">
-                <a th:href="@{/board/accidentBoardView(board_num=${post.boardNum}, pg=1, detail_category=${post.detailCategory})}"
+                <a th:href="@{/board/view(board_num=${post.boardNum}, category=${post.boardCategory})}"
                    th:text="${post.boardTitle}"></a>
               </li>
             </ul>

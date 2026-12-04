@@ -24,18 +24,18 @@
         )">
     </h2>
     <div>
-      <a class="btn btn-outline-secondary" th:href="@{/board(category=${category}, page=0)}">목록</a>
-      <span th:if="${member != null}">
+      <a class="btn btn-outline-secondary" th:href="@{/board/{type}(type=${boardType}, page=0)}">목록</a>
+      <span th:if="${currentMember != null}">
         <a class="btn btn-dark" th:href="@{/board/writeForm(category=${category})}">글쓰기</a>
       </span>
     </div>
   </div>
 
   <!-- 카테고리 필터 -->
-  <div class="mb-3" th:if="${detailCategoryList != null and #lists.size(detailCategoryList) > 0}">
+  <div class="mb-3" th:if="${!#lists.isEmpty(categoryOptions)}">
     <select class="form-select w-auto d-inline" id="detail_category">
       <option value="">카테고리</option>
-      <option th:each="opt : ${detailCategoryList}" th:value="${opt}" th:text="${opt}" th:selected="${opt == detail_category}"></option>
+      <option th:each="opt : ${categoryOptions}" th:value="${opt}" th:text="${opt}" th:selected="${opt == detail_category}"></option>
     </select>
   </div>
 
@@ -57,7 +57,7 @@
       <tr th:each="post : ${boardPage.content}">
         <td th:text="${post.boardNum}"></td>
         <td class="text-start">
-          <a th:href="@{/board/view(boardNum=${post.boardNum}, page=${pageInfo.currentPage}, category=${post.boardCategory})}">
+          <a th:href="@{/board/view(board_num=${post.boardNum}, page=${pageInfo.currentPage}, category=${post.boardCategory})}">
             <span th:if="${post.detailCategory != null}"> [<span th:text="${post.detailCategory}">카테고리</span>] </span>
             <span th:text="${post.boardTitle}">제목</span>
           </a>
@@ -73,24 +73,24 @@
   <!-- 페이징 -->
   <div class="text-center my-4" th:if="${pageInfo.totalPages > 1}">
     <span th:if="${!pageInfo.first}">
-      <a class="btn btn-sm btn-outline-primary" th:href="@{/board(category=${category}, page=${pageInfo.prevPage}, detail_category=${detail_category}, keyword=${keyword}, name=${name}, sort=${sort})}">이전</a>
+      <a class="btn btn-sm btn-outline-primary" th:href="@{/board/{type}(type=${boardType}, page=${pageInfo.prevPage}, detail_category=${detail_category}, keyword=${keyword}, name=${name}, sort=${sort})}">이전</a>
     </span>
     <span th:each="pageNum : ${pageInfo.pageNumbers}">
-      <a th:href="@{/board(category=${category}, page=${pageNum}, detail_category=${detail_category}, keyword=${keyword}, name=${name}, sort=${sort})}"
+      <a th:href="@{/board/{type}(type=${boardType}, page=${pageNum}, detail_category=${detail_category}, keyword=${keyword}, name=${name}, sort=${sort})}"
          th:text="${pageNum + 1}"
          th:classappend="${pageNum == pageInfo.currentPage} ? 'btn btn-sm btn-primary mx-1' : 'btn btn-sm btn-outline-secondary mx-1'">
       </a>
     </span>
     <span th:if="${!pageInfo.last}">
-      <a class="btn btn-sm btn-outline-primary" th:href="@{/board(category=${category}, page=${pageInfo.nextPage}, detail_category=${detail_category}, keyword=${keyword}, name=${name}, sort=${sort})}">다음</a>
+      <a class="btn btn-sm btn-outline-primary" th:href="@{/board/{type}(type=${boardType}, page=${pageInfo.nextPage}, detail_category=${detail_category}, keyword=${keyword}, name=${name}, sort=${sort})}">다음</a>
     </span>
   </div>
 
   <!-- 검색 및 정렬 옵션 -->
-  <form class="d-flex justify-content-center gap-2" method="get" th:action="@{/board}">
-    <input type="hidden" name="category" th:value="${category}" />
+  <form class="d-flex justify-content-center gap-2" method="get" th:action="@{/board/{type}(type=${boardType})}">
     <select name="name" class="form-select w-auto">
       <option value="subject" th:selected="${name == 'subject'}">제목</option>
+      <option value="content" th:selected="${name == 'content'}">내용</option>
       <option value="nicname" th:selected="${name == 'nicname'}">닉네임</option>
       <option value="category" th:selected="${name == 'category'}">아이디</option>
       <option value="subjcont" th:selected="${name == 'subjcont'}">제목+내용</option>
@@ -109,14 +109,12 @@
 
 <script th:inline="javascript">
 $(function () {
-  const saved = localStorage.getItem('detail_category');
-  if (saved) $('#detail_category').val(saved);
-
   $('#detail_category').change(function () {
     const value = $(this).val();
-    localStorage.setItem('detail_category', value);
 
     const params = new URLSearchParams(window.location.search);
+    params.delete('keyword');
+    params.delete('name');
     if (value) {
       params.set('detail_category', value);
     } else {
@@ -124,12 +122,10 @@ $(function () {
     }
 
     params.set('page', 0);
-    params.set('category', [[${category}]]);
-    location.href = '/board?' + params.toString();
+    location.search = params.toString();
   });
 });
 </script>
 
 </body>
 </html>
-	

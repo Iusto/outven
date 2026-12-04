@@ -5,6 +5,6 @@ import lombok.Data;
 @Data
 public class MemberUpdateDTO {
     private String memberId;
-    private int level;
-    private int exp;
+    private Integer level;
+    private Integer exp;
 }
